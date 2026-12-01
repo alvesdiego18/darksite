@@ -147,6 +147,7 @@ REQUIRED_FILES=(
   "lib/color.js"
   "lib/site-fixes.js"
   "lib/i18n.js"
+  "lib/frames-only.js"
   "_locales/en/messages.json"
   "_locales/pt_BR/messages.json"
   "icons/icon16.png"

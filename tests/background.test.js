@@ -9,7 +9,7 @@ test('registration covers all sites minus ignored and disabled ones', async () =
   const bg = loadBackground({ stored: { schemaVersion: 2, blacklist: ['youtube.com'], siteOverrides: { 'off.com': { enabled: false } } } });
   await bg.ctx.queueSync();
   const ids = bg.state.registered.map(s => s.id).sort();
-  assert.deepEqual(plain(ids), ['sdm-base-css', 'sdm-content', 'sdm-main-world']);
+  assert.deepEqual(plain(ids), ['sdm-base-css', 'sdm-content', 'sdm-content-frames', 'sdm-main-world', 'sdm-main-world-frames']);
   const content = bg.state.registered.find(s => s.id === 'sdm-content');
   assert.deepEqual(plain(content.matches), ['<all_urls>']);
   assert.deepEqual(plain(content.excludeMatches), ['*://*.youtube.com/*', '*://off.com/*']);
@@ -20,6 +20,32 @@ test('"only chosen sites" registers just those hosts', async () => {
   const bg = loadBackground({ stored: { schemaVersion: 2, enabled: false, blacklist: [], siteOverrides: { 'on.com': { enabled: true }, 'x.com': { sepia: 4 } } } });
   await bg.ctx.queueSync();
   assert.deepEqual(plain(bg.state.registered.find(s => s.id === 'sdm-content').matches), ['*://on.com/*']);
+  // Frames of other domains inside on.com still follow on.com
+  const frames = bg.state.registered.find(s => s.id === 'sdm-content-frames');
+  assert.deepEqual(plain(frames.matches), ['<all_urls>']);
+  assert.deepEqual(plain(frames.excludeMatches), ['*://on.com/*']);
+});
+
+test('excluded domains get a frames-only injection without the base stylesheet', async () => {
+  const bg = loadBackground({ stored: { schemaVersion: 2, blacklist: ['myaccount.site.com'], siteOverrides: { 'off.com': { enabled: false } } } });
+  await bg.ctx.queueSync();
+  const content = bg.state.registered.find(s => s.id === 'sdm-content-frames');
+  const main = bg.state.registered.find(s => s.id === 'sdm-main-world-frames');
+  assert.deepEqual(plain(content.matches), ['*://*.myaccount.site.com/*', '*://off.com/*']);
+  assert.equal(content.js[0], 'lib/frames-only.js');
+  assert.equal(main.js[0], 'lib/frames-only.js');
+  assert.equal(main.world, 'MAIN');
+  assert.ok(content.allFrames);
+  assert.ok(!bg.state.registered.some(s => s.css && s.id !== 'sdm-base-css'), 'only the main registration carries CSS');
+});
+
+test('nothing excluded and nothing chosen: no frames registration', async () => {
+  let bg = loadBackground({ stored: { schemaVersion: 2, blacklist: [] } });
+  await bg.ctx.queueSync();
+  assert.ok(!bg.state.registered.some(s => s.id.endsWith('-frames')));
+  bg = loadBackground({ stored: { schemaVersion: 2, enabled: false, blacklist: [] } });
+  await bg.ctx.queueSync();
+  assert.equal(bg.state.registered.length, 0);
 });
 
 test('"follow the system" does not pre-register the dark base stylesheet', async () => {

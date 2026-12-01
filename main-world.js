@@ -5,6 +5,9 @@
 // - "sdm:styles" on document when stylesheets are edited through the CSSOM (CSS-in-JS);
 // - "sdm:navigate" on window when a single-page app changes its URL.
 (() => {
+  const framesOnly = window.__sdmFramesOnly === true;
+  try { delete window.__sdmFramesOnly; } catch (e) {}
+  if (framesOnly && window.top === window) return;
   if (window.__sdmMainPatched) return;
   Object.defineProperty(window, '__sdmMainPatched', { value: true });
 

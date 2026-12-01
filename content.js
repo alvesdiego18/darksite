@@ -1,4 +1,10 @@
 (() => {
+  // Injected by the frames-only registration (see lib/frames-only.js): top-level pages of
+  // excluded sites stop here, before doing anything
+  const framesOnly = globalThis.__sdmFramesOnly === true;
+  delete globalThis.__sdmFramesOnly;
+  if (framesOnly && window.top === window) return;
+
   if (window.__sdmLoaded) return;
   window.__sdmLoaded = true;
 

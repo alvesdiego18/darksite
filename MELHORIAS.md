@@ -14,7 +14,7 @@ Implementado: todos os itens das seções 1 a 6, a seção 7.3 e a maior parte d
 - **1.5:** em vez de remover o ramo morto, o popup e as opções ganharam "Aplicar em: todos os sites / só nos sites que eu ativar".
 - **1.9:** os frames começam com o tema desligado até receber as configurações.
 - **5 (modo leitura):** implementado (`reader.js`), então o nome "& Reader" foi mantido.
-- **3.3:** os scripts deixaram o manifesto e são registrados pelo service worker. Efeito colateral: um iframe cujo próprio domínio está ignorado não recebe mais o tema dentro de um site ativo.
+- **3.3:** os scripts deixaram o manifesto e são registrados pelo service worker. Domínios excluídos recebem uma injeção só para frames, então um iframe de domínio ignorado dentro de um site ativo continua seguindo o site principal.
 
 Ficou parcial ou de fora:
 

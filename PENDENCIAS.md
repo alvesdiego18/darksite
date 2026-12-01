@@ -117,9 +117,8 @@ Legenda: 🔴 bloqueia a publicação · 🟠 importante · 🟡 qualidade · �
 **Escapa:** logos maiores que 64 px, endereços `blob:` (o service worker não acessa) e `<picture>` com fontes diferentes por tema.
 **Como fazer:** para `blob:` e imagens de mesma origem, amostrar a imagem num canvas no próprio content script; avaliar subir o limite para logos (ex.: até 200 × 80 px) com uma checagem extra de proporção.
 
-### 6.3 Iframe ignorado dentro de site ativo
-**Hoje:** desde que os scripts passaram a ser registrados pelo service worker, um iframe cujo próprio domínio está na lista de ignorados não recebe o tema, mesmo dentro de um site ativo. Antes ele seguia a decisão do site principal.
-**Decisão pendente:** manter assim ou voltar ao comportamento antigo. Voltar exige registrar o `content.js` em todos os frames e decidir pelo host do topo, o que reintroduz o custo de rodar em sites ignorados.
+### 6.3 ~~Iframe ignorado dentro de site ativo~~ (resolvido)
+Um iframe de domínio ignorado dentro de um site ativo voltou a seguir o site principal (ex.: o widget de favoritos do Mercado Livre, servido por `myaccount.mercadolivre.com.br`). O service worker registra uma segunda injeção, só para os domínios excluídos, que para na hora em páginas de topo (`lib/frames-only.js`); os sites ignorados continuam sem o motor rodando.
 
 ---
 

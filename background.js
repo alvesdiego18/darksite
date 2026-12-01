@@ -9,8 +9,16 @@ importScripts('lib/settings.js', 'lib/color.js');
 const S = self.SDMSettings;
 const KEY = S.STORAGE_KEY;
 const SYNC_KEY = 'sdm_sync';
-const SCRIPT_IDS = { css: 'sdm-base-css', main: 'sdm-main-world', content: 'sdm-content' };
+const SCRIPT_IDS = {
+  css: 'sdm-base-css',
+  main: 'sdm-main-world',
+  content: 'sdm-content',
+  mainFrames: 'sdm-main-world-frames',
+  contentFrames: 'sdm-content-frames'
+};
 const CONTENT_FILES = ['lib/settings.js', 'lib/color.js', 'lib/site-fixes.js', 'content.js'];
+// Marks an injection that only exists for frames: the scripts stop at once in a top-level page
+const FRAMES_ONLY_FILE = 'lib/frames-only.js';
 const SCHEDULE_ALARM = 'sdm-schedule';
 const MENU_TOGGLE = 'sdm-toggle-site';
 const MENU_IGNORE = 'sdm-ignore-site';
@@ -37,24 +45,32 @@ function hostPatterns(host, includeSubdomains) {
   return [includeSubdomains && !IPV4.test(host) ? `*://*.${host}/*` : `*://${host}/*`];
 }
 
+// main: pages and frames whose own URL may get the theme.
+// frames: the complement. A frame follows the decision of the top-level site (an ignored
+// domain embedded in an active site, like a widget iframe, still gets the theme), so those
+// frames need the scripts too; in top-level pages this injection stops immediately.
 function computeMatches(settings) {
   const overrides = settings.siteOverrides;
   if (settings.enabled) {
+    const excluded = [
+      ...settings.blacklist.flatMap(d => hostPatterns(d, true)),
+      ...Object.keys(overrides)
+        .filter(h => overrides[h] && overrides[h].enabled === false)
+        .flatMap(h => hostPatterns(h, false))
+    ];
     return {
       matches: ['<all_urls>'],
-      excludeMatches: [
-        ...settings.blacklist.flatMap(d => hostPatterns(d, true)),
-        ...Object.keys(overrides)
-          .filter(h => overrides[h] && overrides[h].enabled === false)
-          .flatMap(h => hostPatterns(h, false))
-      ]
+      excludeMatches: excluded,
+      frames: excluded.length ? { matches: excluded, excludeMatches: [] } : null
     };
   }
+  const chosen = Object.keys(overrides)
+    .filter(h => overrides[h] && overrides[h].enabled === true && !S.isBlacklisted(h, settings.blacklist))
+    .flatMap(h => hostPatterns(h, false));
   return {
-    matches: Object.keys(overrides)
-      .filter(h => overrides[h] && overrides[h].enabled === true && !S.isBlacklisted(h, settings.blacklist))
-      .flatMap(h => hostPatterns(h, false)),
-    excludeMatches: []
+    matches: chosen,
+    excludeMatches: [],
+    frames: chosen.length ? { matches: ['<all_urls>'], excludeMatches: chosen } : null
   };
 }
 
@@ -71,9 +87,9 @@ let lastRegistrationKey = null;
 
 async function syncRegistration() {
   const settings = await getSettings();
-  const { matches, excludeMatches } = computeMatches(settings);
+  const { matches, excludeMatches, frames } = computeMatches(settings);
   const withCss = cssApplies(settings);
-  const key = JSON.stringify([matches, excludeMatches, withCss]);
+  const key = JSON.stringify([matches, excludeMatches, frames, withCss]);
   await updateScheduleAlarm(settings);
   if (key === lastRegistrationKey) return;
 
@@ -84,13 +100,13 @@ async function syncRegistration() {
   lastRegistrationKey = key;
   if (!matches.length) return;
 
-  const common = {
-    matches,
+  const base = {
     runAt: 'document_start',
     allFrames: true,
     matchOriginAsFallback: true,
     persistAcrossSessions: true
   };
+  const common = { ...base, matches };
   if (excludeMatches.length) common.excludeMatches = excludeMatches;
 
   const scripts = [
@@ -98,6 +114,15 @@ async function syncRegistration() {
     { ...common, id: SCRIPT_IDS.content, js: CONTENT_FILES }
   ];
   if (withCss) scripts.unshift({ ...common, id: SCRIPT_IDS.css, css: ['dark-theme.css'] });
+  if (frames) {
+    // No base stylesheet here: it would paint ignored top-level pages; frames insert it themselves
+    const framesCommon = { ...base, matches: frames.matches };
+    if (frames.excludeMatches.length) framesCommon.excludeMatches = frames.excludeMatches;
+    scripts.push(
+      { ...framesCommon, id: SCRIPT_IDS.mainFrames, js: [FRAMES_ONLY_FILE, 'main-world.js'], world: 'MAIN' },
+      { ...framesCommon, id: SCRIPT_IDS.contentFrames, js: [FRAMES_ONLY_FILE, ...CONTENT_FILES] }
+    );
+  }
   try {
     await chrome.scripting.registerContentScripts(scripts);
   } catch (e) {
