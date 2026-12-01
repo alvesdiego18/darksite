@@ -34,11 +34,58 @@ const blacklistCount = document.getElementById('blacklist-count');
 const inputSearchBlocked = document.getElementById('input-search-blocked');
 const btnClearSearch = document.getElementById('btn-clear-search');
 
+const OVERRIDE_KEYS = ['enabled', 'contrast', 'brightness', 'sepia', 'blurEnabled'];
+const VALID_DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
+// Pages where browsers never run extension content scripts
+const UNSUPPORTED_HOSTS = ['chromewebstore.google.com', 'microsoftedge.microsoft.com'];
+
+let pageSupported = false;
+
+// "https://www.Site.com:8080/path" -> "site.com"; '' when it is not a valid domain
+function normalizeDomain(raw) {
+  if (!raw) return '';
+  const domain = raw.trim().toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+    .replace(/^www\./, '')
+    .split(/[/?#]/)[0]
+    .split(':')[0];
+  return VALID_DOMAIN.test(domain) ? domain : '';
+}
+
+function entryMatchesHost(host, item) {
+  return host === item || host.endsWith('.' + item);
+}
+
 function isDomainBlacklisted(host) {
   if (!host || !globalSettings.blacklist) return false;
-  return globalSettings.blacklist.some(item => {
-    return host === item || host.endsWith('.' + item);
-  });
+  return globalSettings.blacklist.some(item => entryMatchesHost(host, item));
+}
+
+function isSupportedUrl(url) {
+  return (url.protocol === 'http:' || url.protocol === 'https:') &&
+    !!url.hostname &&
+    !UNSUPPORTED_HOSTS.includes(url.hostname) &&
+    !(url.hostname === 'chrome.google.com' && url.pathname.startsWith('/webstore'));
+}
+
+function globalValue(key) {
+  return globalSettings[key] !== undefined ? globalSettings[key] : DEFAULT_GLOBAL_SETTINGS[key];
+}
+
+function hasSiteOverride(host) {
+  const override = host && globalSettings.siteOverrides && globalSettings.siteOverrides[host];
+  return !!override && Object.keys(override).length > 0;
+}
+
+// Stores only what differs from the global settings, so later global changes still apply
+function setSiteOverride(host, settings) {
+  if (!globalSettings.siteOverrides) globalSettings.siteOverrides = {};
+  const diff = {};
+  for (const key of OVERRIDE_KEYS) {
+    if (settings[key] !== undefined && settings[key] !== globalValue(key)) diff[key] = settings[key];
+  }
+  if (Object.keys(diff).length) globalSettings.siteOverrides[host] = diff;
+  else delete globalSettings.siteOverrides[host];
 }
 
 function getEffectiveSettingsForHost(host) {
@@ -132,8 +179,14 @@ function updateUI(settings) {
     Number(settings.brightness) !== 100 && `Brilho ${settings.brightness}%`,
     Number(settings.sepia) !== 0 && `Sépia ${settings.sepia}%`
   ].filter(Boolean);
-  manualControlsSummary.textContent = changed.length ? changed.join(' · ') : 'Padrão';
+  const summary = changed.length ? changed.join(' · ') : 'Padrão';
+  manualControlsSummary.textContent = hasSiteOverride(currentHostname) ? `${summary} (neste site)` : summary;
   manualControlsSummary.title = manualControlsSummary.textContent;
+
+  if (!pageSupported) {
+    renderBlacklist();
+    return;
+  }
 
   if (currentHostname) {
     siteHostnameEl.textContent = currentHostname;
@@ -162,13 +215,28 @@ function updateUI(settings) {
 
 let debounceTimeout = null;
 
-function saveAndBroadcast(settings) {
-  if (currentHostname) {
-    if (!globalSettings.siteOverrides) globalSettings.siteOverrides = {};
-    // Only set override if not blacklisted
-    if (!isDomainBlacklisted(currentHostname)) {
-      globalSettings.siteOverrides[currentHostname] = { ...settings };
-    }
+function persistNow() {
+  clearTimeout(debounceTimeout);
+  debounceTimeout = null;
+  try {
+    chrome.storage.local.set({ sdm_settings: globalSettings }, () => {
+      if (chrome.runtime.lastError) console.warn('[SDM] save failed', chrome.runtime.lastError.message);
+    });
+  } catch (e) {
+    console.warn('[SDM] save failed', e);
+  }
+}
+
+// Flushes a pending debounced save; the popup can close at any moment
+function flushPendingSave() {
+  if (debounceTimeout) persistNow();
+}
+
+// immediate: discrete changes (switches, slider release, list edits) are saved at once;
+// only continuous slider dragging is debounced
+function saveAndBroadcast(settings, { immediate = true } = {}) {
+  if (currentHostname && pageSupported && !isDomainBlacklisted(currentHostname)) {
+    setSiteOverride(currentHostname, settings);
   }
 
   // Real-time broadcast to active tab
@@ -181,22 +249,19 @@ function saveAndBroadcast(settings) {
     }
   });
 
-  // Debounced save to storage
-  clearTimeout(debounceTimeout);
-  debounceTimeout = setTimeout(() => {
-    try {
-      chrome.storage.local.set({ sdm_settings: globalSettings }, () => {
-        if (chrome.runtime.lastError) {}
-      });
-    } catch (e) {}
-  }, 300);
+  if (immediate) {
+    persistNow();
+  } else {
+    clearTimeout(debounceTimeout);
+    debounceTimeout = setTimeout(persistNow, 300);
+  }
 }
 
-function handleInputChange() {
-  const isBlacklisted = isDomainBlacklisted(currentHostname);
-  if (isBlacklisted) {
+function handleInputChange(event) {
+  if (!pageSupported) return;
+  if (isDomainBlacklisted(currentHostname)) {
     // If user explicitly flips the switch while blacklisted, remove from blacklist
-    removeSiteFromBlacklist(currentHostname);
+    reactivateCurrentSite();
     return;
   }
 
@@ -208,21 +273,24 @@ function handleInputChange() {
     sepia: parseInt(sliderSepia.value, 10)
   };
   updateUI(effective);
-  saveAndBroadcast(effective);
+  saveAndBroadcast(effective, { immediate: !event || event.type !== 'input' });
 }
 
+// Returns false when the text is not a valid domain
 function addSiteToBlacklist(rawDomain) {
-  if (!rawDomain) return;
-  let cleanDomain = rawDomain.trim().toLowerCase();
-  cleanDomain = cleanDomain.replace(/^(?:https?:\/\/)?(?:www\.)?/i, '').split('/')[0].split(':')[0];
-
-  if (!cleanDomain) return;
+  const cleanDomain = normalizeDomain(rawDomain);
+  if (!cleanDomain) return false;
   if (!globalSettings.blacklist) globalSettings.blacklist = [];
 
   if (!globalSettings.blacklist.includes(cleanDomain)) {
     globalSettings.blacklist.push(cleanDomain);
   }
 
+  refreshAfterListChange();
+  return true;
+}
+
+function refreshAfterListChange() {
   const effective = getEffectiveSettingsForHost(currentHostname);
   updateUI(effective);
   saveAndBroadcast(effective);
@@ -231,36 +299,56 @@ function addSiteToBlacklist(rawDomain) {
 function removeSiteFromBlacklist(domain) {
   if (!globalSettings.blacklist) return;
   globalSettings.blacklist = globalSettings.blacklist.filter(item => item !== domain);
+  refreshAfterListChange();
+}
 
-  const effective = getEffectiveSettingsForHost(currentHostname);
-  updateUI(effective);
-  saveAndBroadcast(effective);
+// Removes every entry that covers the current host: "www.site.com" is stored as "site.com",
+// and a parent domain entry also disables its subdomains
+function reactivateCurrentSite() {
+  if (!globalSettings.blacklist) return;
+  globalSettings.blacklist = globalSettings.blacklist.filter(item => !entryMatchesHost(currentHostname, item));
+  refreshAfterListChange();
 }
 
 toggleEnabled.addEventListener('change', handleInputChange);
 if (toggleBlur) toggleBlur.addEventListener('change', handleInputChange);
-sliderContrast.addEventListener('input', handleInputChange);
-sliderBrightness.addEventListener('input', handleInputChange);
-sliderSepia.addEventListener('input', handleInputChange);
+for (const slider of [sliderContrast, sliderBrightness, sliderSepia]) {
+  slider.addEventListener('input', handleInputChange);
+  slider.addEventListener('change', flushPendingSave);
+}
+
+// Last chance to persist a debounced slider change before the popup is torn down
+window.addEventListener('pagehide', flushPendingSave);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushPendingSave();
+});
 
 btnToggleSite.addEventListener('click', () => {
+  if (!pageSupported) return;
   if (isDomainBlacklisted(currentHostname)) {
-    removeSiteFromBlacklist(currentHostname);
+    reactivateCurrentSite();
   } else {
     addSiteToBlacklist(currentHostname);
   }
 });
 
-btnAddBlockedSite.addEventListener('click', () => {
-  addSiteToBlacklist(inputBlockedSite.value);
-  inputBlockedSite.value = '';
-});
+function submitBlockedSite() {
+  if (!inputBlockedSite.value.trim()) return;
+  if (addSiteToBlacklist(inputBlockedSite.value)) {
+    inputBlockedSite.setCustomValidity('');
+    inputBlockedSite.value = '';
+  } else {
+    inputBlockedSite.setCustomValidity('Digite um domínio válido, ex: exemplo.com');
+    inputBlockedSite.reportValidity();
+  }
+}
+
+btnAddBlockedSite.addEventListener('click', submitBlockedSite);
+
+inputBlockedSite.addEventListener('input', () => inputBlockedSite.setCustomValidity(''));
 
 inputBlockedSite.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    addSiteToBlacklist(inputBlockedSite.value);
-    inputBlockedSite.value = '';
-  }
+  if (e.key === 'Enter') submitBlockedSite();
 });
 
 // Accordions remember whether they were left open
@@ -307,16 +395,33 @@ btnReset.addEventListener('click', () => {
   saveAndBroadcast(defaultEffective);
 });
 
+// chrome://, file://, the extension stores and similar pages never run the content script
+function showUnsupportedPage() {
+  for (const control of [toggleEnabled, toggleBlur, sliderContrast, sliderBrightness, sliderSepia, btnReset, btnToggleSite]) {
+    if (control) control.disabled = true;
+  }
+  siteHostnameEl.textContent = 'Página não suportada';
+  siteHostnameEl.title = 'O modo escuro não pode ser aplicado nesta página';
+  const btnText = document.getElementById('btn-toggle-site-text');
+  const btnIcon = document.getElementById('btn-toggle-site-icon');
+  if (btnText) btnText.textContent = 'O modo escuro não pode ser aplicado aqui';
+  if (btnIcon) btnIcon.textContent = 'ℹ️';
+  btnToggleSite.style.cursor = 'not-allowed';
+  btnToggleSite.style.opacity = '0.6';
+}
+
 // Detect current tab domain & load settings
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
   if (tabs && tabs[0] && tabs[0].url) {
     try {
       const url = new URL(tabs[0].url);
-      currentHostname = url.hostname;
+      pageSupported = isSupportedUrl(url);
+      currentHostname = pageSupported ? url.hostname : '';
     } catch (e) {
       currentHostname = '';
     }
   }
+  if (!pageSupported) showUnsupportedPage();
 
   chrome.storage.local.get(['sdm_settings'], (result) => {
     if (result && result.sdm_settings) {
