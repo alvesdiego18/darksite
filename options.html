@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="optionsTitle">Smart Dark Mode — Opções</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    body.options {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 16px 64px;
+      font-size: 14px;
+    }
+    h1 {
+      font-size: 22px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    h2 {
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+    .section-hint {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+    .field {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+    }
+    .field:first-of-type { border-top: none; }
+    .field label { font-size: 13px; color: var(--text-soft); }
+    .field .hint { font-size: 11px; margin-top: 2px; }
+    .field select, .field input[type=time] { font-size: 13px; padding: 6px 8px; }
+    fieldset { border: none; }
+    .radio-list { display: grid; gap: 8px; }
+    .radio-list label {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      font-size: 13px;
+      color: var(--text-soft);
+      cursor: pointer;
+    }
+    .radio-list input { margin-top: 3px; accent-color: var(--accent); }
+    .schedule-times {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin: 6px 0 0 24px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .actions button { flex: initial; font-size: 12px; padding: 8px 14px; }
+    .danger { border-color: var(--danger-border); color: #fca5a5; }
+    .site-list { max-height: 320px; }
+    .site-list li { font-size: 12px; padding: 6px 10px; }
+    .site-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 13px;
+    }
+    .toast.is-error { border-color: var(--danger-border); color: #fca5a5; }
+    .shortcut { color: var(--muted); font-size: 12px; }
+    kbd {
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body class="options">
+  <h1>
+    <svg class="logo" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <span data-i18n="optionsHeading">Opções</span>
+  </h1>
+
+  <section aria-labelledby="h-where">
+    <h2 id="h-where" data-i18n="whereTitle">Onde aplicar</h2>
+    <p class="section-hint" data-i18n="whereHint">Os sites ignorados nunca recebem o tema.</p>
+    <div class="field">
+      <label for="opt-scope" data-i18n="applyOn">Aplicar em</label>
+      <select id="opt-scope">
+        <option value="all" data-i18n="scopeAll">Todos os sites</option>
+        <option value="chosen" data-i18n="scopeChosen">Só nos sites que eu ativar</option>
+      </select>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-when">
+    <h2 id="h-when" data-i18n="whenTitle">Quando aplicar</h2>
+    <fieldset>
+      <legend class="section-hint" data-i18n="whenHint">Escolha quando o modo escuro fica ligado.</legend>
+      <div class="radio-list">
+        <label><input type="radio" name="when" value="always"> <span data-i18n="whenAlways">Sempre</span></label>
+        <label><input type="radio" name="when" value="system"> <span data-i18n="whenSystem">Seguir o tema do sistema</span></label>
+        <label><input type="radio" name="when" value="schedule"> <span data-i18n="whenSchedule">Em um horário</span></label>
+      </div>
+      <div class="schedule-times" id="schedule-times">
+        <label for="opt-start" data-i18n="from">De</label>
+        <input type="time" id="opt-start" required>
+        <label for="opt-end" data-i18n="to">até</label>
+        <input type="time" id="opt-end" required>
+      </div>
+    </fieldset>
+  </section>
+
+  <section aria-labelledby="h-defaults">
+    <h2 id="h-defaults" data-i18n="defaultsTitle">Padrões para todos os sites</h2>
+    <p class="section-hint" data-i18n="defaultsHint">Ajustes feitos no popup valem só para o site aberto.</p>
+    <div class="field">
+      <div>
+        <label for="opt-dim" data-i18n="dimImages">Escurecer imagens</label>
+        <div class="hint" data-i18n="dimImagesHint">Suaviza fotos e prints muito claros</div>
+      </div>
+      <label class="switch small"><input type="checkbox" id="opt-dim" role="switch"><span class="slider" aria-hidden="true"></span></label>
+    </div>
+    <div class="field">
+      <div>
+        <label for="opt-blur" data-i18n="loadingBlur">Desfoque no carregamento</label>
+        <div class="hint" data-i18n="loadingBlurHint">Suaviza a transição inicial</div>
+      </div>
+      <label class="switch small"><input type="checkbox" id="opt-blur" role="switch"><span class="slider" aria-hidden="true"></span></label>
+    </div>
+    <div class="field">
+      <div>
+        <label for="opt-sync" data-i18n="syncLabel">Sincronizar entre dispositivos</label>
+        <div class="hint" data-i18n="syncHint">Preferências e sites ignorados acompanham sua conta do navegador</div>
+      </div>
+      <label class="switch small"><input type="checkbox" id="opt-sync" role="switch"><span class="slider" aria-hidden="true"></span></label>
+    </div>
+    <p class="shortcut"><span data-i18n="shortcutLabel">Atalho para ligar/desligar no site atual:</span> <kbd id="shortcut">Alt+Shift+D</kbd></p>
+  </section>
+
+  <section aria-labelledby="h-sites">
+    <h2 id="h-sites" data-i18n="customSitesTitle">Sites com ajustes próprios</h2>
+    <p class="section-hint" data-i18n="customSitesHint">Remover devolve o site às configurações gerais.</p>
+    <ul class="site-list" id="overrides-list"></ul>
+    <div class="actions" style="margin-top: 10px;">
+      <button type="button" id="btn-clear-overrides" class="danger" data-i18n="clearAllCustom">Limpar todos os ajustes</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-ignored">
+    <h2 id="h-ignored" data-i18n="ignoredSites">Sites ignorados</h2>
+    <div class="add-block-row">
+      <input type="text" id="opt-new-site" data-i18n-placeholder="addSitePlaceholder" data-i18n-aria-label="addSiteLabel">
+      <button type="button" id="btn-opt-add" data-i18n="add">+ Adicionar</button>
+    </div>
+    <div class="form-message" id="opt-add-message" role="alert"></div>
+    <ul class="site-list" id="ignored-list"></ul>
+  </section>
+
+  <section aria-labelledby="h-backup">
+    <h2 id="h-backup" data-i18n="backupTitle">Backup</h2>
+    <p class="section-hint" data-i18n="backupHint">Exporte ou importe todas as configurações em JSON.</p>
+    <div class="actions">
+      <button type="button" id="btn-export" data-i18n="exportSettings">Exportar configurações</button>
+      <button type="button" id="btn-import" data-i18n="importSettings">Importar configurações</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+      <button type="button" id="btn-reset-all" class="danger" data-i18n="resetAll">Restaurar tudo</button>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="lib/settings.js"></script>
+  <script src="lib/i18n.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

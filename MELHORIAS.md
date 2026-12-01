@@ -7,6 +7,23 @@ Legenda: 🔴 bug que o usuário sente · 🟠 bug de borda ou risco · 🟡 mel
 
 ---
 
+## Status da implementação (versão 1.3.0)
+
+Implementado: todos os itens das seções 1 a 6, a seção 7.3 e a maior parte de 7.1 e 7.2. Decisões tomadas:
+
+- **1.5:** em vez de remover o ramo morto, o popup e as opções ganharam "Aplicar em: todos os sites / só nos sites que eu ativar".
+- **1.9:** os frames começam com o tema desligado até receber as configurações.
+- **5 (modo leitura):** implementado (`reader.js`), então o nome "& Reader" foi mantido.
+- **3.3:** os scripts deixaram o manifesto e são registrados pelo service worker. Efeito colateral: um iframe cujo próprio domínio está ignorado não recebe mais o tema dentro de um site ativo.
+
+Ficou parcial ou de fora:
+
+- **2.7:** as correções por site foram para `lib/site-fixes.js`, mas nenhum site novo foi adicionado. Cada correção precisa ser validada no site real.
+- **7.1:** em vez de Playwright, o motor tem uma página de fixtures (`tests/engine/index.html`) que roda em qualquer navegador sem dependências; popup e service worker são testados com `node --test` e APIs simuladas. Ainda não há teste automatizado da extensão carregada no Chrome.
+- **7.2:** o CI roda checagens, testes e build; o lint usa `node --check` + `scripts/check.js` (sem ESLint/`web-ext`). Publicação automática na Chrome Web Store não foi configurada.
+
+---
+
 ## 1. Bugs (corrigir primeiro)
 
 ### 1.1 🔴 Não é possível reativar um site `www.*` depois de ignorá-lo

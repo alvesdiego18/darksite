@@ -136,9 +136,19 @@ REQUIRED_FILES=(
   "background.js"
   "content.js"
   "main-world.js"
+  "reader.js"
   "dark-theme.css"
+  "ui.css"
   "popup.html"
   "popup.js"
+  "options.html"
+  "options.js"
+  "lib/settings.js"
+  "lib/color.js"
+  "lib/site-fixes.js"
+  "lib/i18n.js"
+  "_locales/en/messages.json"
+  "_locales/pt_BR/messages.json"
   "icons/icon16.png"
   "icons/icon32.png"
   "icons/icon48.png"
@@ -160,13 +170,11 @@ mkdir -p "$UNPACKED_DIR"
 # 3. Cópia dos arquivos de produção para dist/unpacked
 log_info "Copiando arquivos da extensão para dist/unpacked/..."
 
-cp manifest.json "$UNPACKED_DIR/"
-cp background.js "$UNPACKED_DIR/"
-cp content.js "$UNPACKED_DIR/"
-cp main-world.js "$UNPACKED_DIR/"
-cp dark-theme.css "$UNPACKED_DIR/"
-cp popup.html "$UNPACKED_DIR/"
-cp popup.js "$UNPACKED_DIR/"
+for file in manifest.json background.js content.js main-world.js reader.js dark-theme.css ui.css \
+            popup.html popup.js options.html options.js; do
+  cp "$file" "$UNPACKED_DIR/"
+done
+cp -R lib _locales "$UNPACKED_DIR/"
 
 if [[ -f "LICENSE" ]]; then
   cp LICENSE "$UNPACKED_DIR/"

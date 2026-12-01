@@ -1,0 +1,311 @@
+{
+  "extName": {
+    "message": "Smart Dark Mode & Reader"
+  },
+  "extShortName": {
+    "message": "Smart Dark Mode"
+  },
+  "extDescription": {
+    "message": "Smart dark mode that keeps images, videos and icons intact, ensures readable text contrast and includes a reader mode."
+  },
+  "commandToggleSite": {
+    "message": "Turn dark mode on or off on the current site"
+  },
+  "menuToggleSite": {
+    "message": "Turn dark mode on/off on this site"
+  },
+  "menuIgnoreSite": {
+    "message": "Never apply on this site"
+  },
+  "enableOnSite": {
+    "message": "Dark mode on this site"
+  },
+  "currentSite": {
+    "message": "Current site:"
+  },
+  "ignoreSite": {
+    "message": "Don’t apply on this site"
+  },
+  "reactivateSite": {
+    "message": "Remove from ignored sites"
+  },
+  "readerMode": {
+    "message": "Reader mode"
+  },
+  "manualAdjustments": {
+    "message": "Adjustments"
+  },
+  "contrast": {
+    "message": "Contrast"
+  },
+  "brightness": {
+    "message": "Brightness"
+  },
+  "sepia": {
+    "message": "Sepia tone (eye comfort)"
+  },
+  "sepiaShort": {
+    "message": "Sepia"
+  },
+  "dimImages": {
+    "message": "Dim images"
+  },
+  "dimImagesHint": {
+    "message": "Tones down very bright photos and screenshots"
+  },
+  "loadingBlur": {
+    "message": "Blur while loading"
+  },
+  "loadingBlurHint": {
+    "message": "Smooths the first transition"
+  },
+  "restoreDefaults": {
+    "message": "Restore defaults"
+  },
+  "ignoredSites": {
+    "message": "Ignored sites"
+  },
+  "addSitePlaceholder": {
+    "message": "e.g. youtube.com"
+  },
+  "addSiteLabel": {
+    "message": "Site to ignore"
+  },
+  "add": {
+    "message": "+ Add"
+  },
+  "searchIgnored": {
+    "message": "Search ignored sites…"
+  },
+  "clearSearch": {
+    "message": "Clear search"
+  },
+  "applyOn": {
+    "message": "Apply on"
+  },
+  "scopeAll": {
+    "message": "All sites"
+  },
+  "scopeChosen": {
+    "message": "Only sites I turn on"
+  },
+  "moreOptions": {
+    "message": "More options"
+  },
+  "countFiltered": {
+    "message": "$1 of $2"
+  },
+  "countSite": {
+    "message": "$1 site"
+  },
+  "countSites": {
+    "message": "$1 sites"
+  },
+  "noSiteFound": {
+    "message": "No site found for \"$1\""
+  },
+  "noIgnoredSites": {
+    "message": "No ignored sites"
+  },
+  "removeSiteNamed": {
+    "message": "Remove $1"
+  },
+  "removeFromList": {
+    "message": "Remove from list"
+  },
+  "invalidDomain": {
+    "message": "Enter a valid domain, e.g. example.com"
+  },
+  "domainExists": {
+    "message": "$1 is already in the list"
+  },
+  "unsupportedPage": {
+    "message": "Unsupported page"
+  },
+  "cannotApplyHere": {
+    "message": "Dark mode can’t be applied here"
+  },
+  "defaultValue": {
+    "message": "Default"
+  },
+  "onThisSiteSuffix": {
+    "message": "(this site)"
+  },
+  "statusUnsupported": {
+    "message": "Browsers don’t allow extensions on this page."
+  },
+  "statusOn": {
+    "message": "Applied on this site"
+  },
+  "statusForced": {
+    "message": "Forced on this site"
+  },
+  "statusNative": {
+    "message": "This site already has a dark theme"
+  },
+  "statusWaiting": {
+    "message": "Waiting for the schedule or system theme"
+  },
+  "statusWaitingSchedule": {
+    "message": "Scheduled from $1 to $2"
+  },
+  "statusWaitingSystem": {
+    "message": "Waiting for the system dark theme"
+  },
+  "statusBlocked": {
+    "message": "This site is ignored"
+  },
+  "statusOff": {
+    "message": "Off on this site"
+  },
+  "statusForcedColors": {
+    "message": "Off: high contrast mode is active"
+  },
+  "statusReload": {
+    "message": "Reload the page to apply"
+  },
+  "forceDarkMode": {
+    "message": "Force dark mode"
+  },
+  "useSiteTheme": {
+    "message": "Use the site’s theme"
+  },
+  "optionsTitle": {
+    "message": "Smart Dark Mode — Options"
+  },
+  "optionsHeading": {
+    "message": "Options"
+  },
+  "whereTitle": {
+    "message": "Where to apply"
+  },
+  "whereHint": {
+    "message": "Ignored sites never get the theme."
+  },
+  "whenTitle": {
+    "message": "When to apply"
+  },
+  "whenHint": {
+    "message": "Choose when dark mode is on."
+  },
+  "whenAlways": {
+    "message": "Always"
+  },
+  "whenSystem": {
+    "message": "Follow the system theme"
+  },
+  "whenSchedule": {
+    "message": "On a schedule"
+  },
+  "from": {
+    "message": "From"
+  },
+  "to": {
+    "message": "to"
+  },
+  "defaultsTitle": {
+    "message": "Defaults for all sites"
+  },
+  "defaultsHint": {
+    "message": "Changes made in the popup apply only to the open site."
+  },
+  "syncLabel": {
+    "message": "Sync across devices"
+  },
+  "syncHint": {
+    "message": "Preferences and ignored sites follow your browser account"
+  },
+  "shortcutLabel": {
+    "message": "Shortcut to turn it on/off on the current site:"
+  },
+  "shortcutNotSet": {
+    "message": "not set"
+  },
+  "customSitesTitle": {
+    "message": "Sites with their own adjustments"
+  },
+  "customSitesHint": {
+    "message": "Removing one returns the site to the general settings."
+  },
+  "noCustomSites": {
+    "message": "No site has its own adjustments"
+  },
+  "clearAllCustom": {
+    "message": "Clear all adjustments"
+  },
+  "confirmClearCustom": {
+    "message": "Remove the adjustments of every site?"
+  },
+  "detailOn": {
+    "message": "on"
+  },
+  "detailOff": {
+    "message": "off"
+  },
+  "detailForced": {
+    "message": "forced"
+  },
+  "detailDim": {
+    "message": "dimmed images"
+  },
+  "detailNoDim": {
+    "message": "images unchanged"
+  },
+  "detailBlur": {
+    "message": "blur on"
+  },
+  "detailNoBlur": {
+    "message": "no blur"
+  },
+  "backupTitle": {
+    "message": "Backup"
+  },
+  "backupHint": {
+    "message": "Export or import all settings as JSON."
+  },
+  "exportSettings": {
+    "message": "Export settings"
+  },
+  "importSettings": {
+    "message": "Import settings"
+  },
+  "importDone": {
+    "message": "Settings imported"
+  },
+  "importFailed": {
+    "message": "This file is not a valid settings backup"
+  },
+  "resetAll": {
+    "message": "Reset everything"
+  },
+  "confirmResetAll": {
+    "message": "Reset every setting, ignored site and adjustment?"
+  },
+  "resetDone": {
+    "message": "Settings reset"
+  },
+  "saveFailed": {
+    "message": "Could not save the settings"
+  },
+  "readerMinutes": {
+    "message": "$1 min read"
+  },
+  "readerSmaller": {
+    "message": "Smaller text"
+  },
+  "readerLarger": {
+    "message": "Larger text"
+  },
+  "readerClose": {
+    "message": "Close reader mode (Esc)"
+  },
+  "readerThemeLight": {
+    "message": "Light"
+  },
+  "readerThemeSepia": {
+    "message": "Sepia"
+  },
+  "readerThemeDark": {
+    "message": "Dark"
+  }
+}

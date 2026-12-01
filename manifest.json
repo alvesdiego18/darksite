@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Smart Dark Mode & Reader",
-  "version": "1.2.1",
-  "description": "Smart dark mode engine that preserves images, videos, and icons while ensuring high text contrast and legibility.",
+  "name": "__MSG_extName__",
+  "short_name": "Smart Dark Mode",
+  "version": "1.3.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "homepage_url": "https://github.com/alvesdiego18/darksite",
+  "minimum_chrome_version": "111",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -12,8 +15,9 @@
   },
   "permissions": [
     "storage",
-    "activeTab",
-    "scripting"
+    "scripting",
+    "alarms",
+    "contextMenus"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -23,7 +27,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Smart Dark Mode",
+    "default_title": "__MSG_extName__",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -31,29 +35,16 @@
       "128": "icons/icon128.png"
     }
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "<all_urls>"
-      ],
-      "js": [
-        "main-world.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true,
-      "match_about_blank": true,
-      "world": "MAIN"
-    },
-    {
-      "matches": [
-        "<all_urls>"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true,
-      "match_about_blank": true
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "toggle-site": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "__MSG_commandToggleSite__"
     }
-  ]
+  }
 }

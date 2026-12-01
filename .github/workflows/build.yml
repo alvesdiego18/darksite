@@ -17,6 +17,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check that the tag matches the manifest version
+        run: node scripts/check.js --tag "${GITHUB_REF_NAME}"
+
+      - name: Unit tests
+        run: npm test
+
       - name: Make build script executable
         run: chmod +x build.sh
 

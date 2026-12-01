@@ -2,218 +2,68 @@
   if (window.__sdmLoaded) return;
   window.__sdmLoaded = true;
 
-  const DEFAULT_SETTINGS = {
-    enabled: true,
-    brightness: 100,
-    contrast: 100,
-    sepia: 0,
-    blurEnabled: true
-  };
-  const DEFAULT_BLACKLIST = ['youtube.com'];
+  const C = globalThis.SDMColor;
+  const S = globalThis.SDMSettings;
+  const F = globalThis.SDMSiteFixes;
+  if (!C || !S) return;
+
+  const {
+    parseColor, luminance, contrastRatio, toCss, darkBackground, lightText, darkBorder,
+    rewriteGradient, rewriteShadow, LIGHT_BG_Y, LIGHT_BORDER_Y, DARK_BG_Y, MIN_TEXT_CONTRAST, BASE_BG_Y
+  } = C;
 
   const HTML_NS = 'http://www.w3.org/1999/xhtml';
-  const OUR_ATTRS = ['data-sdm-bg', 'data-sdm-fg', 'data-sdm-bd', 'data-sdm-sh', 'data-sdm-pb', 'data-sdm-pa'];
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const OUR_ATTRS = ['data-sdm-bg', 'data-sdm-fg', 'data-sdm-bd', 'data-sdm-sh', 'data-sdm-pb', 'data-sdm-pa', 'data-sdm-sv'];
   const SHADOW_HOST_ATTR = 'data-sdm-host'; // set by main-world.js when a shadow root is attached
+  const ICON_ATTR = 'data-sdm-inv';
+  const READER_HOST_ID = 'sdm-reader-host';
   const SKIP_TAGS = new Set([
     'HTML', 'HEAD', 'BODY', 'TITLE', 'META', 'LINK', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE',
     'IMG', 'VIDEO', 'AUDIO', 'PICTURE', 'SOURCE', 'TRACK', 'CANVAS', 'IFRAME', 'EMBED', 'OBJECT',
     'BR', 'WBR', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION'
   ]);
+  const SVG_SHAPES = new Set(['path', 'circle', 'rect', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'use']);
 
-  // Relative luminance thresholds (WCAG formula)
-  const LIGHT_BG_Y = 0.4;
-  const LIGHT_BORDER_Y = 0.3;
-  const LIGHT_SHADOW_Y = 0.3;
-  const DARK_BG_Y = 0.2;
-  const MIN_TEXT_CONTRAST = 4.5;
-  const BASE_BG_Y = 0.0066; // #121316, forced on html/body by dark-theme.css
+  const MAX_ICON_SIZE = 64;
+  const MAX_RULES = 8000;
+  const RECHECK_THROTTLE_MS = 300;
+  const DESCENDANT_RECHECK_LIMIT = 400;
 
-  const OBSERVER_OPTIONS = { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'data-sdm-host'] };
+  const OBSERVER_OPTIONS = { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', SHADOW_HOST_ATTR] };
 
-  // Per-site fixes, only injected on the matching host
-  const SITE_FIXES = [
-    {
-      hosts: ['docs.google.com'],
-      css: `
-        :root:not([data-sdm-off]) :is(.grid-container, .waffle-canvas-container, #grid-table-container, .docs-editor-container) canvas {
-          filter: invert(90%) hue-rotate(180deg) !important;
-        }
-        :root:not([data-sdm-off]) :is(.formula-bar-separator, .grid-bottom-bar, .docs-sheet-tab-slider, .docs-material-gm-dialog, #formula-bar, .t-cell-editor-container) {
-          background-color: #1a1c20 !important;
-          border-color: rgba(255, 255, 255, 0.1) !important;
-        }
-        :root:not([data-sdm-off]) .docs-sheet-tab {
-          background-color: #21242b !important;
-          color: #e5e7eb !important;
-        }
-      `
-    }
-  ];
-
+  const isTopFrame = window.top === window;
   const root = document.documentElement;
+  if (!root) return;
+
+  // Frames wait for the settings before painting dark: the base stylesheet is registered by
+  // the frame's own URL, while the decision belongs to the top-level site
+  if (!isTopFrame) root.setAttribute('data-sdm-off', '');
+
   const currentHostname = resolveTopHostname();
-  const siteFixCss = SITE_FIXES
-    .filter(fix => fix.hosts.some(h => currentHostname === h || currentHostname.endsWith('.' + h)))
-    .map(fix => fix.css)
-    .join('\n');
+  const siteFixCss = F ? F.cssForHost(currentHostname) : '';
 
   // Frames follow the decision made for the top-level site
   function resolveTopHostname() {
     try {
-      if (window.top === window) return location.hostname;
+      if (isTopFrame) return location.hostname;
       const ancestors = location.ancestorOrigins;
       if (ancestors && ancestors.length) return new URL(ancestors[ancestors.length - 1]).hostname;
     } catch (e) {}
     return location.hostname;
   }
 
-  // ---------------------------------------------------------------------------
-  // Color math
-  // ---------------------------------------------------------------------------
-
-  const colorCache = new Map();
-  let probeCtx = null;
-
-  function parseColor(str) {
-    if (!str || str === 'transparent' || str === 'none') return null;
-    let color = colorCache.get(str);
-    if (color !== undefined) return color;
-
-    const m = str.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/);
-    if (m) {
-      let a = m[4] !== undefined ? parseFloat(m[4]) : 1;
-      if (m[5]) a /= 100;
-      color = { r: Math.round(+m[1]), g: Math.round(+m[2]), b: Math.round(+m[3]), a };
-    } else {
-      // oklch(), lab(), color(srgb ...) etc. — let the browser convert to sRGB
-      color = probeColor(str);
-    }
-    if (color && color.a === 0) color = null;
-
-    if (colorCache.size > 4000) colorCache.clear();
-    colorCache.set(str, color);
-    return color;
+  function extensionAlive() {
+    try { return typeof chrome !== 'undefined' && !!chrome.runtime && !!chrome.runtime.id; } catch (e) { return false; }
   }
 
-  function probeColor(str) {
+  function sendToBackground(message) {
+    if (!extensionAlive()) return Promise.resolve(null);
     try {
-      if (!probeCtx) {
-        probeCtx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
-      }
-      const sentinel = '#010203';
-      probeCtx.fillStyle = sentinel;
-      probeCtx.fillStyle = str;
-      if (probeCtx.fillStyle === sentinel) return null;
-      probeCtx.clearRect(0, 0, 1, 1);
-      probeCtx.fillRect(0, 0, 1, 1);
-      const d = probeCtx.getImageData(0, 0, 1, 1).data;
-      return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+      return chrome.runtime.sendMessage(message).catch(() => null);
     } catch (e) {
-      return null;
+      return Promise.resolve(null);
     }
-  }
-
-  function channel(v) {
-    v /= 255;
-    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  }
-
-  function luminance(c) {
-    return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
-  }
-
-  function contrastRatio(y1, y2) {
-    return y1 > y2 ? (y1 + 0.05) / (y2 + 0.05) : (y2 + 0.05) / (y1 + 0.05);
-  }
-
-  function rgbToHsl({ r, g, b }) {
-    r /= 255; g /= 255; b /= 255;
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const l = (max + min) / 2;
-    let h = 0;
-    let s = 0;
-    if (max !== min) {
-      const d = max - min;
-      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-      else if (max === g) h = (b - r) / d + 2;
-      else h = (r - g) / d + 4;
-      h *= 60;
-    }
-    return [h, s * 100, l * 100];
-  }
-
-  function hslToRgb(h, s, l, a) {
-    s /= 100; l /= 100;
-    const k = n => (n + h / 30) % 12;
-    const f = n => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
-    return { r: Math.round(f(0) * 255), g: Math.round(f(8) * 255), b: Math.round(f(4) * 255), a };
-  }
-
-  function toCss(c) {
-    return c.a < 1
-      ? `rgba(${c.r}, ${c.g}, ${c.b}, ${Math.round(c.a * 1000) / 1000})`
-      : `rgb(${c.r}, ${c.g}, ${c.b})`;
-  }
-
-  // Invert lightness while keeping the hue, so semantic colors (alerts, errors, brand) survive.
-  function darkBackground(c) {
-    const [h, s, l] = rgbToHsl(c);
-    return hslToRgb(Math.round(h), Math.round(Math.min(s, 55)), Math.round(8 + (100 - l) * 0.35), c.a);
-  }
-
-  function lightText(c) {
-    const [h, s, l] = rgbToHsl(c);
-    return hslToRgb(Math.round(h), Math.round(Math.min(s, 80)), Math.round(Math.max(70, 92 - l * 0.35)), c.a);
-  }
-
-  function darkBorder(c) {
-    const [h, s, l] = rgbToHsl(c);
-    return hslToRgb(Math.round(h), Math.round(Math.min(s, 40)), Math.round(18 + (100 - l) * 0.5), c.a);
-  }
-
-  const GRADIENT_TOKEN = /url\((?:[^()"']|"[^"]*"|'[^']*')*\)|(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b/gi;
-
-  // Rewrites every light color stop of a gradient, keeping alpha (fades to transparent keep working).
-  // Returns null when nothing changed; y is set only when the whole layer is opaque.
-  function rewriteGradient(image) {
-    if (!image.includes('gradient(')) return null;
-    let changed = false;
-    let opaque = !image.includes('url(');
-    let ySum = 0;
-    let yCount = 0;
-    const css = image.replace(GRADIENT_TOKEN, (token) => {
-      if (token.startsWith('url(')) return token;
-      const c = parseColor(token);
-      if (!c) { opaque = false; return token; }
-      if (c.a < 0.5) opaque = false;
-      let out = c;
-      if (luminance(c) > LIGHT_BG_Y) {
-        out = darkBackground(c);
-        changed = true;
-      }
-      ySum += luminance(out);
-      yCount++;
-      return out === c ? token : toCss(out);
-    });
-    if (!changed) return null;
-    return { css, y: opaque && yCount ? ySum / yCount : undefined };
-  }
-
-  const SHADOW_COLOR_TOKEN = /(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b/gi;
-
-  // Light shadows read as a glow on a dark page: turn them into dark shadows, same geometry
-  function rewriteShadow(value) {
-    if (!value || value === 'none') return null;
-    let changed = false;
-    const css = value.replace(SHADOW_COLOR_TOKEN, (token) => {
-      const c = parseColor(token);
-      if (!c || luminance(c) <= LIGHT_SHADOW_Y) return token;
-      changed = true;
-      return `rgba(0, 0, 0, ${Math.round(Math.min(1, c.a * 0.8) * 1000) / 1000})`;
-    });
-    return changed ? css : null;
   }
 
   // ---------------------------------------------------------------------------
@@ -230,11 +80,13 @@
   // mid-animation colors (e.g. Tailwind's transition-all) and the result lands as a fade
   const NO_TRANSITION_ATTR = 'data-sdm-nt';
   const NO_TRANSITION_RULE = '[data-sdm-nt], [data-sdm-nt]::before, [data-sdm-nt]::after { transition: none !important; }';
-  shadowSheet.replaceSync(NO_TRANSITION_RULE);
+  const ICON_RULE = `[${ICON_ATTR}] { filter: invert(1) hue-rotate(180deg) !important; }`;
+  shadowSheet.replaceSync(NO_TRANSITION_RULE + '\n' + ICON_RULE);
 
   const ruleIds = new Map();
   const pendingRules = [];
   let ruleCount = 0;
+  let ruleCapWarned = false;
   let rulesText = NO_TRANSITION_RULE + '\n';
 
   function ensureStyles() {
@@ -254,6 +106,13 @@
     const key = kind + '|' + decl;
     let id = ruleIds.get(key);
     if (!id) {
+      if (ruleCount >= MAX_RULES) {
+        if (!ruleCapWarned) {
+          ruleCapWarned = true;
+          console.warn(`[SDM] ${MAX_RULES} color rules generated on this page; new colors are left as they are`);
+        }
+        return null;
+      }
       id = String(++ruleCount);
       ruleIds.set(key, id);
       // :is() with an impossible id selector raises specificity so page !important rules rarely win
@@ -279,7 +138,10 @@
   // ---------------------------------------------------------------------------
 
   let seen = new WeakSet();
-  let bgYMap = new WeakMap(); // element -> luminance of the background it ends up painted on
+  let bgYMap = new WeakMap(); // element -> luminance of the background it ends up painted on (NaN: an image)
+  let lastAnalyzed = new WeakMap();
+  let inlineSignature = new WeakMap();
+  let svgPolicy = new WeakMap(); // <svg> -> true when it is a dark monochrome icon we may recolor
 
   function parentOf(el) {
     if (el.parentElement) return el.parentElement;
@@ -293,15 +155,23 @@
     return parseFloat(cs.height) <= 3 || parseFloat(cs.width) <= 3;
   }
 
+  // A photo or illustration behind text: its luminance is unknown, so text on it is left alone
+  function isImageBackground(cs, image) {
+    if (!image || !image.includes('url(')) return false;
+    return (parseFloat(cs.width) || 0) >= 120 && (parseFloat(cs.height) || 0) >= 60;
+  }
+
   // Background declarations for an element or pseudo-element; y is the luminance it ends up
-  // painted with (undefined when not opaque, so descendants inherit from ancestors)
+  // painted with (undefined when not opaque, so descendants inherit from ancestors; NaN when
+  // a large image is painted behind it)
   function backgroundInfo(cs) {
     let decl = '';
     let gradientY;
     let colorY;
 
     const image = cs.backgroundImage;
-    if (image && image !== 'none') {
+    const hasImage = image && image !== 'none';
+    if (hasImage) {
       const gradient = rewriteGradient(image);
       if (gradient) {
         decl += `background-image: ${gradient.css} !important; `;
@@ -319,7 +189,9 @@
       if (bg.a >= 0.5) colorY = luminance(painted);
     }
 
-    return { decl, y: gradientY !== undefined ? gradientY : colorY };
+    let y = gradientY !== undefined ? gradientY : colorY;
+    if (hasImage && isImageBackground(cs, image)) y = NaN;
+    return { decl, y };
   }
 
   function borderDecl(cs) {
@@ -343,12 +215,13 @@
     return decl;
   }
 
+  function needsLightening(c, bgY, minContrast) {
+    return c && bgY < DARK_BG_Y && contrastRatio(luminance(c), bgY) < minContrast;
+  }
+
   function textDecl(cs, bgY) {
     const fg = parseColor(cs.color);
-    if (fg && bgY < DARK_BG_Y && contrastRatio(luminance(fg), bgY) < MIN_TEXT_CONTRAST) {
-      return `color: ${toCss(lightText(fg))} !important; `;
-    }
-    return '';
+    return needsLightening(fg, bgY, MIN_TEXT_CONTRAST) ? `color: ${toCss(lightText(fg))} !important; ` : '';
   }
 
   // ::before / ::after: dividers, fade overlays, icon fonts
@@ -366,6 +239,7 @@
     for (let p = parentOf(el); p && p !== root && p !== document.body; p = parentOf(p)) {
       const known = bgYMap.get(p);
       if (known !== undefined) { y = known; break; }
+      if (p.namespaceURI !== HTML_NS) continue;
       const own = backgroundInfo(getComputedStyle(p)).y;
       chain.push(p);
       if (own !== undefined) { y = own; break; }
@@ -374,7 +248,7 @@
     return y;
   }
 
-  function analyze(el) {
+  function analyzeHtml(el) {
     const cs = getComputedStyle(el);
     const bg = backgroundInfo(cs);
     const bgY = bg.y !== undefined ? bg.y : inheritedBackgroundY(el);
@@ -382,6 +256,7 @@
 
     return {
       el,
+      bgY,
       bg: bg.decl,
       fg: textDecl(cs, bgY),
       border: borderDecl(cs),
@@ -391,22 +266,138 @@
     };
   }
 
+  // Inline SVG icons drawn with a fixed dark fill vanish on the dark page. Only SVGs whose
+  // every fill/stroke is dark are recolored, so illustrations and charts are left untouched.
+  function isRecolorableSvg(svg) {
+    let policy = svgPolicy.get(svg);
+    if (policy !== undefined) return policy;
+    policy = true;
+    const shapes = svg.querySelectorAll('path, circle, rect, ellipse, line, polyline, polygon, text, use');
+    if (!shapes.length || shapes.length > 60) policy = false;
+    for (let i = 0; policy && i < shapes.length; i++) {
+      const cs = getComputedStyle(shapes[i]);
+      for (const paint of [cs.fill, cs.stroke]) {
+        if (!paint || paint === 'none') continue;
+        const c = parseColor(paint);
+        if (!c || luminance(c) > 0.15) { policy = false; break; }
+      }
+    }
+    svgPolicy.set(svg, policy);
+    return policy;
+  }
+
+  function analyzeSvg(el) {
+    const svg = el.ownerSVGElement;
+    if (!svg || !isRecolorableSvg(svg)) return { el };
+    const bgY = inheritedBackgroundY(el);
+    const cs = getComputedStyle(el);
+    let decl = '';
+    const fill = parseColor(cs.fill);
+    if (needsLightening(fill, bgY, 3)) decl += `fill: ${toCss(lightText(fill))} !important; `;
+    const stroke = parseColor(cs.stroke);
+    if (needsLightening(stroke, bgY, 3)) decl += `stroke: ${toCss(lightText(stroke))} !important; `;
+    return { el, svg: decl };
+  }
+
+  function analyze(el) {
+    return el.namespaceURI === SVG_NS ? analyzeSvg(el) : analyzeHtml(el);
+  }
+
   function clearAttrs(el) {
     for (const attr of OUR_ATTRS) el.removeAttribute(attr);
   }
 
+  function setRule(el, attr, kind, decl) {
+    if (!decl) return;
+    const id = ruleId(kind, decl);
+    if (id) el.setAttribute(attr, id);
+  }
+
   function commit(r) {
     const el = r.el;
-    if (r.bg) el.setAttribute('data-sdm-bg', ruleId('bg', r.bg));
-    if (r.fg) el.setAttribute('data-sdm-fg', ruleId('fg', r.fg));
-    if (r.border) el.setAttribute('data-sdm-bd', ruleId('bd', r.border));
-    if (r.shadow) el.setAttribute('data-sdm-sh', ruleId('sh', r.shadow));
-    if (r.before) el.setAttribute('data-sdm-pb', ruleId('pb', r.before));
-    if (r.after) el.setAttribute('data-sdm-pa', ruleId('pa', r.after));
+    setRule(el, 'data-sdm-bg', 'bg', r.bg);
+    setRule(el, 'data-sdm-fg', 'fg', r.fg);
+    setRule(el, 'data-sdm-bd', 'bd', r.border);
+    setRule(el, 'data-sdm-sh', 'sh', r.shadow);
+    setRule(el, 'data-sdm-pb', 'pb', r.before);
+    setRule(el, 'data-sdm-pa', 'pa', r.after);
+    setRule(el, 'data-sdm-sv', 'sv', r.svg);
   }
 
   function shouldScan(el) {
-    return el.namespaceURI === HTML_NS && !SKIP_TAGS.has(el.tagName);
+    if (el.namespaceURI === HTML_NS) return !SKIP_TAGS.has(el.tagName);
+    return el.namespaceURI === SVG_NS && SVG_SHAPES.has(el.localName);
+  }
+
+  function signatureOf(el) {
+    const s = el.style;
+    if (!s) return '';
+    return [s.color, s.background, s.backgroundColor, s.backgroundImage, s.borderColor, s.boxShadow, s.fill, s.stroke].join('|');
+  }
+
+  // When an element's background changes, text below it was measured against the old one
+  function markDescendantsDirty(el) {
+    const all = el.getElementsByTagName('*');
+    const n = Math.min(all.length, DESCENDANT_RECHECK_LIMIT);
+    for (let i = 0; i < n; i++) {
+      const d = all[i];
+      if (seen.has(d)) {
+        bgYMap.delete(d);
+        dirty.add(d);
+      }
+    }
+  }
+
+  // Runs the write/read/write cycle on a batch of elements
+  function processBatch(batch) {
+    const previousY = batch.map(el => bgYMap.get(el));
+    // Writes, then reads, then writes: one style recalculation for the reads and one to
+    // settle the new colors before transitions are restored
+    for (const el of batch) {
+      el.setAttribute(NO_TRANSITION_ATTR, '');
+      clearAttrs(el);
+      bgYMap.delete(el);
+    }
+    const now = performance.now();
+    const results = batch.map(analyze);
+    results.forEach(commit);
+    flushRules();
+    getComputedStyle(batch[0]).color;
+    for (const el of batch) el.removeAttribute(NO_TRANSITION_ATTR);
+
+    results.forEach((r, i) => {
+      lastAnalyzed.set(r.el, now);
+      inlineSignature.set(r.el, signatureOf(r.el));
+      const before = previousY[i];
+      if (before !== undefined && r.bgY !== undefined && !Object.is(before, r.bgY) &&
+          !(Math.abs(before - r.bgY) < 0.05) && r.el.firstElementChild) {
+        markDescendantsDirty(r.el);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Small dark icons in <img>: decoded by the service worker (it can read cross-origin pixels)
+  // ---------------------------------------------------------------------------
+
+  const iconChecked = new WeakSet();
+
+  function checkIcon(img) {
+    if (iconChecked.has(img)) return;
+    if (!img.complete) {
+      img.addEventListener('load', () => { if (active) checkIcon(img); }, { once: true });
+      return;
+    }
+    const w = img.width;
+    const h = img.height;
+    const src = img.currentSrc || img.src;
+    if (!src || !w || !h || w > MAX_ICON_SIZE || h > MAX_ICON_SIZE) return;
+    iconChecked.add(img);
+    const bgY = inheritedBackgroundY(img);
+    if (!(bgY < DARK_BG_Y)) return;
+    sendToBackground({ type: 'SDM_CHECK_ICON', url: src }).then(res => {
+      if (res && res.darkIcon && active && img.isConnected) img.setAttribute(ICON_ATTR, '');
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -436,23 +427,37 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Scheduler: work runs in requestAnimationFrame, before paint, in time-boxed chunks
+  // Scheduler: work runs in requestAnimationFrame, before paint, in time-boxed chunks.
+  // Subtrees are walked lazily with TreeWalkers, so a huge insertion never builds a big array.
   // ---------------------------------------------------------------------------
 
   const CHUNK_SIZE = 64;
-  let queue = [];
-  let queueIndex = 0;
+  let walkers = [];
   let dirty = new Set();
+  let throttled = new Set();
+  let throttleTimer = null;
   let frameScheduled = false;
   let initialPassPending = false;
 
   function enqueueTree(node) {
-    if (node.nodeType === 1) queue.push(node);
-    if (node.querySelectorAll) {
-      const all = node.querySelectorAll('*');
-      for (let i = 0; i < all.length; i++) queue.push(all[i]);
-    }
+    walkers.push({ walker: document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT), node, started: false });
     schedule();
+  }
+
+  function nextQueued() {
+    while (walkers.length) {
+      const entry = walkers[0];
+      let next;
+      if (!entry.started) {
+        entry.started = true;
+        next = entry.node.nodeType === 1 ? entry.node : entry.walker.nextNode();
+      } else {
+        next = entry.walker.nextNode();
+      }
+      if (next) return next;
+      walkers.shift();
+    }
+    return null;
   }
 
   let frameHandle = 0;
@@ -468,7 +473,7 @@
   }
 
   function hasWork() {
-    return dirty.size > 0 || queueIndex < queue.length;
+    return dirty.size > 0 || walkers.length > 0;
   }
 
   function runFrame() {
@@ -485,53 +490,89 @@
     flushRules();
 
     if (hasWork()) {
-      if (queueIndex > 5000) {
-        queue = queue.slice(queueIndex);
-        queueIndex = 0;
-      }
       schedule();
-    } else {
-      queue = [];
-      queueIndex = 0;
-      if (initialPassPending) {
-        initialPassPending = false;
-        releaseBlur();
-      }
+    } else if (initialPassPending) {
+      initialPassPending = false;
+      releaseBlur();
     }
+  }
+
+  function scheduleThrottled() {
+    if (throttleTimer) return;
+    throttleTimer = setTimeout(() => {
+      throttleTimer = null;
+      for (const el of throttled) dirty.add(el);
+      throttled.clear();
+      schedule();
+    }, RECHECK_THROTTLE_MS);
   }
 
   function processChunk() {
     const batch = [];
+    const now = performance.now();
 
     for (const el of dirty) {
       dirty.delete(el);
-      if (el.isConnected && shouldScan(el)) batch.push(el);
+      if (!el.isConnected || !shouldScan(el)) continue;
+      // Elements animated through inline styles would otherwise be re-analyzed every frame
+      if (now - (lastAnalyzed.get(el) || -Infinity) < RECHECK_THROTTLE_MS) {
+        throttled.add(el);
+        scheduleThrottled();
+        continue;
+      }
+      batch.push(el);
       if (batch.length >= CHUNK_SIZE) break;
     }
 
-    while (batch.length < CHUNK_SIZE && queueIndex < queue.length) {
-      const el = queue[queueIndex++];
+    while (batch.length < CHUNK_SIZE) {
+      const el = nextQueued();
+      if (!el) break;
       if (seen.has(el) || !el.isConnected) continue;
       seen.add(el);
+      if (el.id === READER_HOST_ID) continue; // reader mode styles itself
       const sr = getShadowRoot(el);
       if (sr) attachShadowRoot(sr);
-      if (shouldScan(el)) batch.push(el);
+      if (el.tagName === 'IMG') checkIcon(el);
+      else if (shouldScan(el)) batch.push(el);
     }
 
-    if (!batch.length) return;
+    if (batch.length) processBatch(batch);
+  }
 
-    // Writes, then reads, then writes: one style recalculation for the reads and one to
-    // settle the new colors before transitions are restored
-    for (const el of batch) {
-      el.setAttribute(NO_TRANSITION_ATTR, '');
-      clearAttrs(el);
-      bgYMap.delete(el);
+  // Hover, focus and pressed states change colors without any DOM mutation: re-analyze the
+  // element under the pointer (and its closest ancestors) right away, before the next paint
+  function interactiveChain(target) {
+    const chain = [];
+    for (let el = target; el && el !== root && el !== document.body && chain.length < 3; el = parentOf(el)) {
+      if (el.nodeType === 1 && seen.has(el) && shouldScan(el)) chain.push(el);
     }
-    const results = batch.map(analyze);
-    results.forEach(commit);
-    flushRules();
-    getComputedStyle(batch[0]).color;
-    for (const el of batch) el.removeAttribute(NO_TRANSITION_ATTR);
+    return chain;
+  }
+
+  function onStateEnter(e) {
+    if (!active || !scanStarted) return;
+    const chain = interactiveChain(e.composedPath ? e.composedPath()[0] : e.target);
+    if (chain.length) processBatch(chain);
+  }
+
+  function onStateLeave(e) {
+    if (!active || !scanStarted) return;
+    const chain = interactiveChain(e.composedPath ? e.composedPath()[0] : e.target);
+    if (!chain.length) return;
+    // The state is only settled after this event: analyze on the next frame
+    requestAnimationFrame(() => { if (active) processBatch(chain.filter(el => el.isConnected)); });
+  }
+
+  const STATE_LISTENERS = [
+    ['pointerover', onStateEnter], ['focusin', onStateEnter], ['pointerdown', onStateEnter],
+    ['pointerout', onStateLeave], ['focusout', onStateLeave], ['pointerup', onStateLeave]
+  ];
+
+  function setStateListeners(on) {
+    for (const [type, fn] of STATE_LISTENERS) {
+      if (on) document.addEventListener(type, fn, { capture: true, passive: true });
+      else document.removeEventListener(type, fn, { capture: true });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -540,23 +581,41 @@
 
   let observer = null;
 
+  function isOurStyle(node) {
+    return node.id === 'sdm-vars' || node.id === 'sdm-colors';
+  }
+
   function startObserver() {
     if (observer) return;
     observer = new MutationObserver(records => {
+      let stylesChanged = false;
       for (const record of records) {
+        const target = record.target;
         if (record.type === 'childList') {
+          if (target.nodeName === 'STYLE' && !isOurStyle(target)) stylesChanged = true;
           for (const node of record.addedNodes) {
-            if (node.nodeType === 1) enqueueTree(node);
+            if (node.nodeType !== 1) continue;
+            if (node.nodeName === 'STYLE' && !isOurStyle(node)) stylesChanged = true;
+            enqueueTree(node);
           }
         } else if (record.attributeName === SHADOW_HOST_ATTR) {
           // Shadow root attached after the host was scanned (e.g. custom element upgraded late)
-          const sr = getShadowRoot(record.target, true);
+          const sr = getShadowRoot(target, true);
           if (sr) attachShadowRoot(sr);
-        } else if (seen.has(record.target)) {
-          dirty.add(record.target);
+        } else if (seen.has(target)) {
+          if (record.attributeName === 'style') {
+            // Inline style changes that do not touch colors (transform, opacity, position) are ignored
+            const sig = signatureOf(target);
+            if (sig === inlineSignature.get(target)) continue;
+            inlineSignature.set(target, sig);
+          } else if (target.namespaceURI === SVG_NS && target.localName === 'svg') {
+            svgPolicy.delete(target);
+          }
+          dirty.add(target);
         }
       }
       if (!colorStyle.isConnected || !varsStyle.isConnected) ensureStyles();
+      if (stylesChanged) requestFullRecheck();
       schedule();
     });
     observer.observe(root, OBSERVER_OPTIONS);
@@ -567,19 +626,24 @@
     observer = null;
   }
 
-  // Stylesheets that finish loading after the first pass change the colors already analyzed
+  // Stylesheets that finish loading after the first pass change the colors already analyzed.
+  // Bursts (CSS-in-JS libraries insert rules on every render) are coalesced, at most once a second.
   let recheckTimer = null;
+  let lastRecheck = 0;
   function requestFullRecheck() {
-    if (!active || !scanStarted) return;
-    clearTimeout(recheckTimer);
+    if (!active || !scanStarted || recheckTimer) return;
+    const wait = Math.max(150, 1000 - (performance.now() - lastRecheck));
     recheckTimer = setTimeout(() => {
+      recheckTimer = null;
       if (!active) return;
-      const all = root.querySelectorAll('*');
+      lastRecheck = performance.now();
+      svgPolicy = new WeakMap();
+      const all = root.getElementsByTagName('*');
       for (let i = 0; i < all.length; i++) {
         if (seen.has(all[i])) dirty.add(all[i]);
       }
       schedule();
-    }, 100);
+    }, wait);
   }
 
   document.addEventListener('load', (e) => {
@@ -587,13 +651,18 @@
     if (t && t.tagName === 'LINK' && /stylesheet/i.test(t.rel)) requestFullRecheck();
   }, true);
 
+  // main-world.js reports stylesheet edits made through the CSSOM (insertRule, replaceSync)
+  document.addEventListener('sdm:styles', requestFullRecheck);
+
   // ---------------------------------------------------------------------------
   // Blur transition
   // ---------------------------------------------------------------------------
 
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let blurTimer = null;
 
   function startBlur() {
+    if (reducedMotion.matches) return;
     root.setAttribute('data-sdm-blur', 'on');
     clearTimeout(blurTimer);
     blurTimer = setTimeout(releaseBlur, 1500);
@@ -615,12 +684,18 @@
   // Lifecycle
   // ---------------------------------------------------------------------------
 
+  const forcedColors = matchMedia('(forced-colors: active)');
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
   let settings = null;
   let active = false;
   let nativeDark = false;
   let domReady = false;
   let scanStarted = false;
   let cssRequested = false;
+  let printing = false;
+  let scheduleTimer = null;
+  let lastReportedState = null;
 
   // True when the first opaque background found at the viewport center (walking up) is light
   function centerIsLight() {
@@ -635,60 +710,83 @@
     return true;
   }
 
-  // Sites that are already dark are left untouched
+  // Sites that are already dark are left untouched (unless the user forces the theme)
   function detectNativeDark() {
+    if (settings && settings.force) return false;
     if (nativeDark) return true;
     if (!document.body) return false;
     const hadOff = root.hasAttribute('data-sdm-off');
     root.setAttribute('data-sdm-off', '');
     const bodyBg = parseColor(getComputedStyle(document.body).backgroundColor);
     const htmlBg = parseColor(getComputedStyle(root).backgroundColor);
-    if (!hadOff) root.removeAttribute('data-sdm-off');
-
+    let dark = false;
     const bg = bodyBg && bodyBg.a >= 0.5 ? bodyBg : (htmlBg && htmlBg.a >= 0.5 ? htmlBg : null);
-    if (!bg || luminance(bg) >= 0.1) {
-      if (!hadOff) root.removeAttribute('data-sdm-off');
-      return false;
-    }
-
     // A dark chrome does not make the page dark: Gmail's dark theme keeps the sidebar dark
     // while the message pane stays white. Check what is painted at the center of the viewport.
-    root.setAttribute('data-sdm-off', '');
-    const centerLight = centerIsLight();
+    if (bg && luminance(bg) < 0.1) dark = !centerIsLight();
     if (!hadOff) root.removeAttribute('data-sdm-off');
-    if (centerLight) return false;
+    if (!dark) return false;
 
     nativeDark = true;
-    root.setAttribute('data-sdm-native', '');
     if (active) deactivate();
+    reportState();
     return true;
+  }
+
+  function gateOpen() {
+    if (forcedColors.matches || printing) return false;
+    if (settings.when === 'system') return systemDark.matches;
+    if (settings.when === 'schedule') return S.isWithinSchedule(settings.scheduleStart, settings.scheduleEnd, new Date());
+    return true;
+  }
+
+  function currentState() {
+    if (!settings) return 'loading';
+    if (settings.blacklisted) return 'blocked';
+    if (!settings.enabled) return 'off';
+    if (forcedColors.matches) return 'forced-colors';
+    if (!gateOpen()) return 'waiting';
+    if (nativeDark && !settings.force) return 'native';
+    return 'on';
+  }
+
+  // Top frame only: the service worker shows it on the toolbar icon
+  function reportState() {
+    if (!isTopFrame) return;
+    const state = currentState();
+    if (state === lastReportedState) return;
+    lastReportedState = state;
+    sendToBackground({ type: 'SDM_STATUS', state });
   }
 
   function ensureCss() {
     if (cssRequested) return;
     if (getComputedStyle(root).getPropertyValue('--sdm-on').trim() === '1') return;
     cssRequested = true;
-    try {
-      chrome.runtime.sendMessage({ type: 'SDM_INSERT_CSS' }).catch(() => {});
-    } catch (e) {}
+    sendToBackground({ type: 'SDM_INSERT_CSS' });
   }
 
   function updateVars() {
     const brightness = Number(settings.brightness);
     const contrast = Number(settings.contrast);
     const sepia = Number(settings.sepia);
-    const text = `:root { --sdm-brightness: ${brightness}%; --sdm-contrast: ${contrast}%; --sdm-sepia: ${sepia}%; }\n${siteFixCss}`;
+    const text = `:root { --sdm-brightness: ${brightness}%; --sdm-contrast: ${contrast}%; --sdm-sepia: ${sepia}%; }\n` +
+      `:root:not([data-sdm-off]) ${ICON_RULE}\n${siteFixCss}`;
     if (varsStyle.textContent !== text) varsStyle.textContent = text;
 
     const neutral = brightness === 100 && contrast === 100 && sepia === 0;
     if (neutral) root.removeAttribute('data-sdm-filter');
     else if (!root.hasAttribute('data-sdm-filter')) root.setAttribute('data-sdm-filter', '');
+
+    if (settings.dimImages) root.setAttribute('data-sdm-dim', '');
+    else root.removeAttribute('data-sdm-dim');
   }
 
   function startAdapting() {
     if (!active || scanStarted) return;
     scanStarted = true;
     startObserver();
+    setStateListeners(true);
     initialPassPending = true;
     enqueueTree(root);
   }
@@ -711,28 +809,50 @@
     shadowSheet.disabled = true;
     stopBlur();
     stopObserver();
+    setStateListeners(false);
     clearTimeout(recheckTimer);
+    recheckTimer = null;
+    clearTimeout(throttleTimer);
+    throttleTimer = null;
     // Next activation re-analyzes everything (stale attributes are cleared per element)
     scanStarted = false;
     initialPassPending = false;
     seen = new WeakSet();
     bgYMap = new WeakMap();
+    lastAnalyzed = new WeakMap();
+    inlineSignature = new WeakMap();
+    svgPolicy = new WeakMap();
     shadowRoots = new WeakSet();
-    queue = [];
-    queueIndex = 0;
+    walkers = [];
     dirty = new Set();
+    throttled = new Set();
+  }
+
+  function scheduleBoundaryCheck() {
+    clearTimeout(scheduleTimer);
+    scheduleTimer = null;
+    if (!settings || settings.when !== 'schedule') return;
+    const ms = S.msUntilNextBoundary(settings.scheduleStart, settings.scheduleEnd, new Date());
+    if (ms) scheduleTimer = setTimeout(reapply, ms + 1000);
+  }
+
+  function reapply() {
+    if (settings) applySettings(settings);
   }
 
   function applySettings(next) {
     settings = next;
+    if (settings.force) nativeDark = false;
     ensureStyles();
     updateVars();
     if (!next.blurEnabled) stopBlur();
+    scheduleBoundaryCheck();
 
-    const shouldBeActive = next.enabled && !nativeDark;
+    const shouldBeActive = next.enabled && gateOpen() && !nativeDark;
     if (shouldBeActive && !active) activate();
     else if (!shouldBeActive && active) deactivate();
     else if (!shouldBeActive) root.setAttribute('data-sdm-off', '');
+    reportState();
   }
 
   function onDomReady() {
@@ -750,59 +870,61 @@
 
   // Late stylesheets can reveal that the page ships its own dark theme
   window.addEventListener('load', () => {
-    if (settings && settings.enabled && active) detectNativeDark();
+    if (settings && active) detectNativeDark();
   }, { once: true });
+
+  // Single-page apps: a route can switch between a dark and a light layout without reloading
+  let navigationTimer = null;
+  function onNavigate() {
+    clearTimeout(navigationTimer);
+    navigationTimer = setTimeout(() => {
+      if (!settings) return;
+      if (nativeDark) {
+        nativeDark = false;
+        applySettings(settings); // activate() runs the detection again
+      } else if (active) {
+        detectNativeDark();
+      }
+    }, 400);
+  }
+  window.addEventListener('sdm:navigate', onNavigate);
+  window.addEventListener('popstate', onNavigate);
+
+  // Printing keeps the page's own colors
+  window.addEventListener('beforeprint', () => { printing = true; root.setAttribute('data-sdm-off', ''); });
+  window.addEventListener('afterprint', () => {
+    printing = false;
+    if (active) root.removeAttribute('data-sdm-off');
+  });
+
+  for (const mq of [forcedColors, systemDark]) {
+    try { mq.addEventListener('change', reapply); } catch (e) {}
+  }
 
   // ---------------------------------------------------------------------------
   // Settings
   // ---------------------------------------------------------------------------
 
-  function isDomainBlacklisted(host, blacklist) {
-    if (!host || !Array.isArray(blacklist)) return false;
-    return blacklist.some(item => host === item || host.endsWith('.' + item));
-  }
-
-  function resolveSettingsForHost(storageData) {
-    if (!storageData) return { ...DEFAULT_SETTINGS };
-
-    const blacklist = storageData.blacklist || DEFAULT_BLACKLIST;
-    if (isDomainBlacklisted(currentHostname, blacklist)) {
-      return { ...DEFAULT_SETTINGS, enabled: false };
-    }
-
-    const overrides = (storageData.siteOverrides && storageData.siteOverrides[currentHostname]) || {};
-    const pick = key => overrides[key] !== undefined
-      ? overrides[key]
-      : (storageData[key] !== undefined ? storageData[key] : DEFAULT_SETTINGS[key]);
-    return {
-      enabled: pick('enabled'),
-      contrast: pick('contrast'),
-      brightness: pick('brightness'),
-      sepia: pick('sepia'),
-      blurEnabled: pick('blurEnabled')
-    };
-  }
-
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.get(['sdm_settings'], (result) => {
-      applySettings(resolveSettingsForHost(result && result.sdm_settings));
+    chrome.storage.local.get([S.STORAGE_KEY], (result) => {
+      applySettings(S.resolveForHost(result && result[S.STORAGE_KEY], currentHostname));
     });
 
     chrome.storage.onChanged.addListener((changes, namespace) => {
-      if (namespace === 'local' && changes.sdm_settings) {
-        applySettings(resolveSettingsForHost(changes.sdm_settings.newValue));
+      if (namespace === 'local' && changes[S.STORAGE_KEY]) {
+        applySettings(S.resolveForHost(changes[S.STORAGE_KEY].newValue, currentHostname));
       }
     });
 
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === 'SDM_UPDATE_SETTINGS') {
-        applySettings({ ...DEFAULT_SETTINGS, ...settings, ...message.settings });
+        applySettings({ ...settings, ...message.settings });
         sendResponse({ success: true });
       } else if (message.type === 'SDM_GET_STATUS') {
-        sendResponse({ settings, nativeDark });
+        if (isTopFrame) sendResponse({ settings, nativeDark, active, state: currentState() });
       }
     });
   } else {
-    applySettings({ ...DEFAULT_SETTINGS });
+    applySettings(S.resolveForHost(null, currentHostname));
   }
 })();

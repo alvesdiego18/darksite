@@ -1,0 +1,311 @@
+{
+  "extName": {
+    "message": "Smart Dark Mode & Reader"
+  },
+  "extShortName": {
+    "message": "Smart Dark Mode"
+  },
+  "extDescription": {
+    "message": "Modo escuro inteligente que preserva imagens, vídeos e ícones, garante contraste legível no texto e inclui modo leitura."
+  },
+  "commandToggleSite": {
+    "message": "Ligar ou desligar o modo escuro no site atual"
+  },
+  "menuToggleSite": {
+    "message": "Ligar/desligar o modo escuro neste site"
+  },
+  "menuIgnoreSite": {
+    "message": "Não aplicar neste site"
+  },
+  "enableOnSite": {
+    "message": "Modo escuro neste site"
+  },
+  "currentSite": {
+    "message": "Site atual:"
+  },
+  "ignoreSite": {
+    "message": "Não aplicar neste site"
+  },
+  "reactivateSite": {
+    "message": "Remover dos sites ignorados"
+  },
+  "readerMode": {
+    "message": "Modo leitura"
+  },
+  "manualAdjustments": {
+    "message": "Ajustes manuais"
+  },
+  "contrast": {
+    "message": "Contraste"
+  },
+  "brightness": {
+    "message": "Brilho"
+  },
+  "sepia": {
+    "message": "Tom sépia (descanso visual)"
+  },
+  "sepiaShort": {
+    "message": "Sépia"
+  },
+  "dimImages": {
+    "message": "Escurecer imagens"
+  },
+  "dimImagesHint": {
+    "message": "Suaviza fotos e prints muito claros"
+  },
+  "loadingBlur": {
+    "message": "Desfoque no carregamento"
+  },
+  "loadingBlurHint": {
+    "message": "Suaviza a transição inicial"
+  },
+  "restoreDefaults": {
+    "message": "Restaurar padrão"
+  },
+  "ignoredSites": {
+    "message": "Sites ignorados"
+  },
+  "addSitePlaceholder": {
+    "message": "ex: youtube.com"
+  },
+  "addSiteLabel": {
+    "message": "Site para ignorar"
+  },
+  "add": {
+    "message": "+ Adicionar"
+  },
+  "searchIgnored": {
+    "message": "Pesquisar sites ignorados…"
+  },
+  "clearSearch": {
+    "message": "Limpar pesquisa"
+  },
+  "applyOn": {
+    "message": "Aplicar em"
+  },
+  "scopeAll": {
+    "message": "Todos os sites"
+  },
+  "scopeChosen": {
+    "message": "Só nos sites que eu ativar"
+  },
+  "moreOptions": {
+    "message": "Mais opções"
+  },
+  "countFiltered": {
+    "message": "$1 de $2"
+  },
+  "countSite": {
+    "message": "$1 site"
+  },
+  "countSites": {
+    "message": "$1 sites"
+  },
+  "noSiteFound": {
+    "message": "Nenhum site encontrado para \"$1\""
+  },
+  "noIgnoredSites": {
+    "message": "Nenhum site ignorado"
+  },
+  "removeSiteNamed": {
+    "message": "Remover $1"
+  },
+  "removeFromList": {
+    "message": "Remover da lista"
+  },
+  "invalidDomain": {
+    "message": "Digite um domínio válido, ex: exemplo.com"
+  },
+  "domainExists": {
+    "message": "$1 já está na lista"
+  },
+  "unsupportedPage": {
+    "message": "Página não suportada"
+  },
+  "cannotApplyHere": {
+    "message": "O modo escuro não pode ser aplicado aqui"
+  },
+  "defaultValue": {
+    "message": "Padrão"
+  },
+  "onThisSiteSuffix": {
+    "message": "(neste site)"
+  },
+  "statusUnsupported": {
+    "message": "O navegador não permite extensões nesta página."
+  },
+  "statusOn": {
+    "message": "Aplicado neste site"
+  },
+  "statusForced": {
+    "message": "Forçado neste site"
+  },
+  "statusNative": {
+    "message": "Este site já tem tema escuro"
+  },
+  "statusWaiting": {
+    "message": "Aguardando o horário ou o tema do sistema"
+  },
+  "statusWaitingSchedule": {
+    "message": "Programado das $1 às $2"
+  },
+  "statusWaitingSystem": {
+    "message": "Aguardando o tema escuro do sistema"
+  },
+  "statusBlocked": {
+    "message": "Este site está ignorado"
+  },
+  "statusOff": {
+    "message": "Desligado neste site"
+  },
+  "statusForcedColors": {
+    "message": "Desligado: modo de alto contraste ativo"
+  },
+  "statusReload": {
+    "message": "Recarregue a página para aplicar"
+  },
+  "forceDarkMode": {
+    "message": "Forçar modo escuro"
+  },
+  "useSiteTheme": {
+    "message": "Usar o tema do site"
+  },
+  "optionsTitle": {
+    "message": "Smart Dark Mode — Opções"
+  },
+  "optionsHeading": {
+    "message": "Opções"
+  },
+  "whereTitle": {
+    "message": "Onde aplicar"
+  },
+  "whereHint": {
+    "message": "Os sites ignorados nunca recebem o tema."
+  },
+  "whenTitle": {
+    "message": "Quando aplicar"
+  },
+  "whenHint": {
+    "message": "Escolha quando o modo escuro fica ligado."
+  },
+  "whenAlways": {
+    "message": "Sempre"
+  },
+  "whenSystem": {
+    "message": "Seguir o tema do sistema"
+  },
+  "whenSchedule": {
+    "message": "Em um horário"
+  },
+  "from": {
+    "message": "Das"
+  },
+  "to": {
+    "message": "às"
+  },
+  "defaultsTitle": {
+    "message": "Padrões para todos os sites"
+  },
+  "defaultsHint": {
+    "message": "Ajustes feitos no popup valem só para o site aberto."
+  },
+  "syncLabel": {
+    "message": "Sincronizar entre dispositivos"
+  },
+  "syncHint": {
+    "message": "Preferências e sites ignorados acompanham sua conta do navegador"
+  },
+  "shortcutLabel": {
+    "message": "Atalho para ligar/desligar no site atual:"
+  },
+  "shortcutNotSet": {
+    "message": "não definido"
+  },
+  "customSitesTitle": {
+    "message": "Sites com ajustes próprios"
+  },
+  "customSitesHint": {
+    "message": "Remover devolve o site às configurações gerais."
+  },
+  "noCustomSites": {
+    "message": "Nenhum site tem ajustes próprios"
+  },
+  "clearAllCustom": {
+    "message": "Limpar todos os ajustes"
+  },
+  "confirmClearCustom": {
+    "message": "Remover os ajustes de todos os sites?"
+  },
+  "detailOn": {
+    "message": "ligado"
+  },
+  "detailOff": {
+    "message": "desligado"
+  },
+  "detailForced": {
+    "message": "forçado"
+  },
+  "detailDim": {
+    "message": "imagens escurecidas"
+  },
+  "detailNoDim": {
+    "message": "imagens sem ajuste"
+  },
+  "detailBlur": {
+    "message": "com desfoque"
+  },
+  "detailNoBlur": {
+    "message": "sem desfoque"
+  },
+  "backupTitle": {
+    "message": "Backup"
+  },
+  "backupHint": {
+    "message": "Exporte ou importe todas as configurações em JSON."
+  },
+  "exportSettings": {
+    "message": "Exportar configurações"
+  },
+  "importSettings": {
+    "message": "Importar configurações"
+  },
+  "importDone": {
+    "message": "Configurações importadas"
+  },
+  "importFailed": {
+    "message": "Este arquivo não é um backup de configurações válido"
+  },
+  "resetAll": {
+    "message": "Restaurar tudo"
+  },
+  "confirmResetAll": {
+    "message": "Restaurar todas as configurações, sites ignorados e ajustes?"
+  },
+  "resetDone": {
+    "message": "Configurações restauradas"
+  },
+  "saveFailed": {
+    "message": "Não foi possível salvar as configurações"
+  },
+  "readerMinutes": {
+    "message": "Leitura de $1 min"
+  },
+  "readerSmaller": {
+    "message": "Diminuir texto"
+  },
+  "readerLarger": {
+    "message": "Aumentar texto"
+  },
+  "readerClose": {
+    "message": "Fechar modo leitura (Esc)"
+  },
+  "readerThemeLight": {
+    "message": "Claro"
+  },
+  "readerThemeSepia": {
+    "message": "Sépia"
+  },
+  "readerThemeDark": {
+    "message": "Escuro"
+  }
+}

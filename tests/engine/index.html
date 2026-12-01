@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SDM engine fixtures</title>
+  <!--
+    Browser test for the theme engine. Open this file in Chrome (no extension needed): the
+    engine runs with default settings and the results are printed at the top of the page.
+    window.__sdmTestResults holds them for automation.
+  -->
+  <link rel="stylesheet" href="../../dark-theme.css">
+  <style>
+    body { background: #fff; color: #222; font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; }
+    #results { font: 13px/1.6 ui-monospace, monospace; margin-bottom: 16px; }
+    .card { background: #ffffff; color: #333; border: 1px solid #ddd; padding: 12px; margin: 8px 0; box-shadow: 0 1px 3px #fff; }
+    .gradient { background-image: linear-gradient(#ffffff, #f0f0f0); color: #111; padding: 12px; }
+    .hero { width: 300px; height: 120px; color: #222;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23fafafa'/%3E%3C/svg%3E"); }
+    .wrap { background: #333; color: #eee; padding: 6px; }
+    .wrap:has(input:checked) { background: #ffffff; color: #111; }
+    .mid { background: #888888; padding: 8px; }
+    .mid.dark { background: #111111; }
+    .mid p { color: #000; margin: 0; }
+    .thin { height: 1px; background: #e5e5e5; }
+  </style>
+</head>
+<body>
+  <div id="results">running…</div>
+
+  <div class="card" id="card"><p id="card-text">Card text</p></div>
+  <div class="gradient" id="gradient">Gradient</div>
+  <div class="hero" id="hero"><span id="hero-text">Text over an image</span></div>
+  <svg id="icon" width="24" height="24" viewBox="0 0 24 24"><path id="icon-path" fill="#000" d="M2 2h20v20H2z"/></svg>
+  <svg id="chart" width="60" height="24"><rect fill="#fff" width="60" height="24"/><text id="chart-text" x="4" y="16" fill="#000">42</text></svg>
+  <div class="wrap" id="wrap"><input type="checkbox" id="chk"> State without DOM mutation</div>
+  <div class="mid" id="mid"><p id="mid-text">Parent background changes</p></div>
+  <div class="thin" id="thin"></div>
+  <div id="restyle" class="restyle">Restyled through insertRule</div>
+  <late-card id="late"></late-card>
+
+  <script src="../../main-world.js"></script>
+  <script src="../../lib/settings.js"></script>
+  <script src="../../lib/color.js"></script>
+  <script src="../../lib/site-fixes.js"></script>
+  <script src="../../content.js"></script>
+  <script>
+    // A custom element upgraded late, with its own light background inside an open shadow root
+    setTimeout(() => {
+      customElements.define('late-card', class extends HTMLElement {
+        connectedCallback() {
+          const root = this.attachShadow({ mode: 'open' });
+          root.innerHTML = '<style>div{background:#fff;color:#444;padding:8px}</style><div id="inner">Shadow content</div>';
+        }
+      });
+    }, 300);
+
+    const C = SDMColor;
+    const results = [];
+    const color = (el, prop, pseudo) => C.parseColor(getComputedStyle(el, pseudo)[prop]);
+    const lum = c => C.luminance(c);
+    const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail: detail || '' });
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const $ = id => document.getElementById(id);
+
+    async function run() {
+      await wait(900);
+      const bodyBg = color(document.body, 'backgroundColor');
+      check('page background is dark', lum(bodyBg) < 0.02, getComputedStyle(document.body).backgroundColor);
+
+      const cardBg = color($('card'), 'backgroundColor');
+      check('light card is darkened', lum(cardBg) < C.DARK_BG_Y, getComputedStyle($('card')).backgroundColor);
+      const cardText = color($('card-text'), 'color');
+      check('card text is readable', C.contrastRatio(lum(cardText), lum(cardBg)) >= 4.5, getComputedStyle($('card-text')).color);
+      check('light border is darkened', lum(color($('card'), 'borderTopColor')) < 0.3);
+      check('light shadow is darkened', !/255, 255, 255/.test(getComputedStyle($('card')).boxShadow), getComputedStyle($('card')).boxShadow);
+
+      check('gradient is darkened', !/255, 255, 255/.test(getComputedStyle($('gradient')).backgroundImage), getComputedStyle($('gradient')).backgroundImage);
+
+      check('text over a background image keeps its color', getComputedStyle($('hero-text')).color === 'rgb(34, 34, 34)', getComputedStyle($('hero-text')).color);
+
+      check('dark monochrome SVG icon is lightened', lum(color($('icon-path'), 'fill')) > 0.3, getComputedStyle($('icon-path')).fill);
+      check('multicolor SVG is left alone', getComputedStyle($('chart-text')).fill === 'rgb(0, 0, 0)', getComputedStyle($('chart-text')).fill);
+
+      check('thin divider stays visible', lum(color($('thin'), 'backgroundColor')) > 0.02, getComputedStyle($('thin')).backgroundColor);
+
+      // Interactive states (:hover, :focus, :checked…) change colors without any DOM mutation;
+      // the engine re-analyzes the target and its ancestors on pointer/focus events
+      $('chk').checked = true;
+      $('chk').dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+      check('state change is darkened before the next paint', lum(color($('wrap'), 'backgroundColor')) < C.DARK_BG_Y, getComputedStyle($('wrap')).backgroundColor);
+      const wrapText = color($('wrap'), 'color');
+      check('state change text stays readable', C.contrastRatio(lum(wrapText), lum(color($('wrap'), 'backgroundColor'))) >= 4.5, getComputedStyle($('wrap')).color);
+
+      $('mid').classList.add('dark');
+      await wait(700);
+      const midText = color($('mid-text'), 'color');
+      check('child text re-evaluated after parent background change',
+        C.contrastRatio(lum(midText), lum(color($('mid'), 'backgroundColor'))) >= 4.5, getComputedStyle($('mid-text')).color);
+
+      document.styleSheets[1].insertRule('.restyle { background: #ffffff; color: #111; }', 0);
+      await wait(1500);
+      check('CSSOM insertRule triggers a recheck', lum(color($('restyle'), 'backgroundColor')) < C.DARK_BG_Y, getComputedStyle($('restyle')).backgroundColor);
+
+      const inner = $('late').shadowRoot && $('late').shadowRoot.getElementById('inner');
+      check('late shadow root content is darkened', inner && lum(color(inner, 'backgroundColor')) < C.DARK_BG_Y, inner && getComputedStyle(inner).backgroundColor);
+
+      window.dispatchEvent(new Event('beforeprint'));
+      check('printing turns the theme off', document.documentElement.hasAttribute('data-sdm-off'));
+      window.dispatchEvent(new Event('afterprint'));
+      check('theme comes back after printing', !document.documentElement.hasAttribute('data-sdm-off'));
+
+      const passed = results.filter(r => r.ok).length;
+      window.__sdmTestResults = { passed, failed: results.length - passed, results };
+      $('results').innerHTML = `<strong>${passed}/${results.length} passed</strong><br>` +
+        results.map(r => `${r.ok ? '✔' : '✖'} ${r.name}${r.ok ? '' : ' — ' + r.detail}`).join('<br>');
+    }
+    run();
+  </script>
+</body>
+</html>

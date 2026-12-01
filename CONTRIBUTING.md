@@ -28,8 +28,17 @@ Como o projeto utiliza JavaScript Vanilla e Manifest V3 sem necessidade de build
 3. Clique em **Carregar sem compactação** (*Load unpacked*).
 4. Selecione a pasta raiz deste repositório.
 5. Sempre que fizer alterações no código:
-   - Para alterações em `content.js` ou `popup.html` / `popup.js`: Recarregue a página de teste ou reabra o popup.
-   - Para alterações no `manifest.json` ou `background.js`: Clique no botão de recarregar (ícone de rotação 🔄) do card da extensão em `chrome://extensions/`.
+   - Para alterações em `popup.*` ou `options.*`: reabra o popup ou a página de opções.
+   - Para alterações em `content.js`, `lib/`, `main-world.js`, `manifest.json` ou `background.js`: clique no botão de recarregar (🔄) do card da extensão em `chrome://extensions/` e recarregue a página de teste (os scripts de conteúdo são registrados pelo service worker).
+
+### Testes automatizados
+
+```bash
+npm test          # node --test, sem dependências
+npm run check     # sintaxe, manifesto, traduções, arquivos referenciados
+```
+
+Para o motor de cores, sirva a pasta do projeto (`python3 -m http.server`) e abra `tests/engine/index.html`; todos os itens precisam aparecer com ✔.
 
 ---
 
@@ -39,6 +48,8 @@ Como o projeto utiliza JavaScript Vanilla e Manifest V3 sem necessidade de build
 - **Padrão Manifest V3**: Respeite os padrões modernos de Service Workers, `chrome.storage.local` e scripts de conteúdo isolados.
 - **Não quebre mídias**: Ao adicionar regras ou heurísticas de cores, certifique-se de que imagens (`<img>`), vídeos (`<video>`), telas canvas, SVGs e iframes mantenham suas cores originais sem inversão indesejada.
 - **Código Limpo**: Mantenha nomes de variáveis descritivos e comente seções com regras específicas de sites.
+- **Correções por site** ficam em `lib/site-fixes.js`, sempre com regras sob `:root:not([data-sdm-off])`, e só depois de testadas no site real.
+- **Textos da interface** vão em `_locales/en` e `_locales/pt_BR` (o `npm run check` acusa chaves faltando).
 
 ---
 
@@ -55,7 +66,7 @@ Ao abrir uma issue, informe:
 ## 🚀 Enviando seu Pull Request
 
 1. Garanta que seu código foi testado em múltiplos websites (sites claros, sites escuros nativos e SPAs dinâmicas).
-2. Execute `./build.sh` para validar a sintaxe do manifesto e a integridade dos arquivos gerados.
+2. Execute `npm test`, `npm run check` e `bash build.sh --no-zip`; o CI roda os mesmos passos.
 3. Faça commit com mensagens claras seguindo o padrão Conventional Commits (ex: `feat:`, `fix:`, `docs:`, `perf:`).
 4. Envie o push para o seu fork:
    ```bash

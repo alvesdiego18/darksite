@@ -1,116 +1,54 @@
-const DEFAULT_GLOBAL_SETTINGS = {
-  enabled: true,
-  contrast: 100,
-  brightness: 100,
-  sepia: 0,
-  blurEnabled: true,
-  blacklist: ['youtube.com'], // Sites where dark mode is excluded
-  siteOverrides: {} // e.g. { "olhardigital.com.br": { enabled: true, ... } }
-};
+const S = SDMSettings;
+const { t, applyI18n } = SDMI18n;
 
+let stored = S.withDefaults(null);
 let currentHostname = '';
-let globalSettings = { ...DEFAULT_GLOBAL_SETTINGS };
-
-const toggleEnabled = document.getElementById('toggle-enabled');
-const toggleBlur = document.getElementById('toggle-blur');
-const sliderContrast = document.getElementById('slider-contrast');
-const sliderBrightness = document.getElementById('slider-brightness');
-const sliderSepia = document.getElementById('slider-sepia');
-
-const valContrast = document.getElementById('val-contrast');
-const valBrightness = document.getElementById('val-brightness');
-const valSepia = document.getElementById('val-sepia');
-const btnReset = document.getElementById('btn-reset');
-
-const manualControlsSummary = document.getElementById('manual-controls-summary');
-
-const siteHostnameEl = document.getElementById('site-hostname');
-const btnToggleSite = document.getElementById('btn-toggle-site');
-
-const inputBlockedSite = document.getElementById('input-new-blocked-site');
-const btnAddBlockedSite = document.getElementById('btn-add-blocked-site');
-const blacklistContainer = document.getElementById('blacklist-container');
-const blacklistCount = document.getElementById('blacklist-count');
-const inputSearchBlocked = document.getElementById('input-search-blocked');
-const btnClearSearch = document.getElementById('btn-clear-search');
-
-const OVERRIDE_KEYS = ['enabled', 'contrast', 'brightness', 'sepia', 'blurEnabled'];
-const VALID_DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
-// Pages where browsers never run extension content scripts
-const UNSUPPORTED_HOSTS = ['chromewebstore.google.com', 'microsoftedge.microsoft.com'];
-
+let currentTabId = null;
 let pageSupported = false;
+let pageStatus; // undefined: not asked yet; null: no content script in the tab
 
-// "https://www.Site.com:8080/path" -> "site.com"; '' when it is not a valid domain
-function normalizeDomain(raw) {
-  if (!raw) return '';
-  const domain = raw.trim().toLowerCase()
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
-    .replace(/^www\./, '')
-    .split(/[/?#]/)[0]
-    .split(':')[0];
-  return VALID_DOMAIN.test(domain) ? domain : '';
+const $ = id => document.getElementById(id);
+
+const toggleEnabled = $('toggle-enabled');
+const toggleBlur = $('toggle-blur');
+const toggleDim = $('toggle-dim');
+const sliders = {
+  contrast: $('slider-contrast'),
+  brightness: $('slider-brightness'),
+  sepia: $('slider-sepia')
+};
+const values = {
+  contrast: $('val-contrast'),
+  brightness: $('val-brightness'),
+  sepia: $('val-sepia')
+};
+const btnReset = $('btn-reset');
+const manualControlsSummary = $('manual-controls-summary');
+const siteHostnameEl = $('site-hostname');
+const siteStatus = $('site-status');
+const siteStatusText = $('site-status-text');
+const btnForce = $('btn-force');
+const btnToggleSite = $('btn-toggle-site');
+const btnToggleSiteText = $('btn-toggle-site-text');
+const btnReader = $('btn-reader');
+const inputBlockedSite = $('input-new-blocked-site');
+const btnAddBlockedSite = $('btn-add-blocked-site');
+const addSiteMessage = $('add-site-message');
+const blacklistContainer = $('blacklist-container');
+const blacklistCount = $('blacklist-count');
+const inputSearchBlocked = $('input-search-blocked');
+const btnClearSearch = $('btn-clear-search');
+const selectScope = $('select-scope');
+
+applyI18n();
+
+function effective() {
+  return S.resolveForHost(stored, currentHostname);
 }
 
-function entryMatchesHost(host, item) {
-  return host === item || host.endsWith('.' + item);
-}
-
-function isDomainBlacklisted(host) {
-  if (!host || !globalSettings.blacklist) return false;
-  return globalSettings.blacklist.some(item => entryMatchesHost(host, item));
-}
-
-function isSupportedUrl(url) {
-  return (url.protocol === 'http:' || url.protocol === 'https:') &&
-    !!url.hostname &&
-    !UNSUPPORTED_HOSTS.includes(url.hostname) &&
-    !(url.hostname === 'chrome.google.com' && url.pathname.startsWith('/webstore'));
-}
-
-function globalValue(key) {
-  return globalSettings[key] !== undefined ? globalSettings[key] : DEFAULT_GLOBAL_SETTINGS[key];
-}
-
-function hasSiteOverride(host) {
-  const override = host && globalSettings.siteOverrides && globalSettings.siteOverrides[host];
-  return !!override && Object.keys(override).length > 0;
-}
-
-// Stores only what differs from the global settings, so later global changes still apply
-function setSiteOverride(host, settings) {
-  if (!globalSettings.siteOverrides) globalSettings.siteOverrides = {};
-  const diff = {};
-  for (const key of OVERRIDE_KEYS) {
-    if (settings[key] !== undefined && settings[key] !== globalValue(key)) diff[key] = settings[key];
-  }
-  if (Object.keys(diff).length) globalSettings.siteOverrides[host] = diff;
-  else delete globalSettings.siteOverrides[host];
-}
-
-function getEffectiveSettingsForHost(host) {
-  const isBlacklisted = isDomainBlacklisted(host);
-  if (isBlacklisted) {
-    return {
-      enabled: false,
-      contrast: globalSettings.contrast,
-      brightness: globalSettings.brightness,
-      sepia: globalSettings.sepia,
-      blurEnabled: globalSettings.blurEnabled !== undefined ? globalSettings.blurEnabled : true,
-      isBlacklisted: true
-    };
-  }
-
-  const override = (globalSettings.siteOverrides && globalSettings.siteOverrides[host]) || {};
-  return {
-    enabled: override.enabled !== undefined ? override.enabled : globalSettings.enabled,
-    contrast: override.contrast !== undefined ? override.contrast : globalSettings.contrast,
-    brightness: override.brightness !== undefined ? override.brightness : globalSettings.brightness,
-    sepia: override.sepia !== undefined ? override.sepia : globalSettings.sepia,
-    blurEnabled: override.blurEnabled !== undefined ? override.blurEnabled : (globalSettings.blurEnabled !== undefined ? globalSettings.blurEnabled : true),
-    isBlacklisted: false
-  };
-}
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
 
 function appendHighlighted(parent, text, term) {
   const index = term ? text.toLowerCase().indexOf(term) : -1;
@@ -124,94 +62,132 @@ function appendHighlighted(parent, text, term) {
 }
 
 function renderBlacklist() {
-  blacklistContainer.innerHTML = '';
-  const list = globalSettings.blacklist || [];
+  blacklistContainer.replaceChildren();
+  const list = stored.blacklist;
   const term = inputSearchBlocked.value.trim().toLowerCase();
   const filtered = term ? list.filter(site => site.toLowerCase().includes(term)) : list;
 
   blacklistCount.textContent = term
-    ? `${filtered.length} de ${list.length}`
-    : `${list.length} ${list.length === 1 ? 'site' : 'sites'}`;
+    ? t('countFiltered', [String(filtered.length), String(list.length)])
+    : t(list.length === 1 ? 'countSite' : 'countSites', [String(list.length)]);
   btnClearSearch.hidden = !term;
 
   if (filtered.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-blacklist';
-    empty.textContent = term ? `Nenhum site encontrado para "${term}"` : 'Nenhum site na lista de ignorados';
+    const empty = document.createElement('li');
+    empty.className = 'empty';
+    empty.textContent = term ? t('noSiteFound', [term]) : t('noIgnoredSites');
     blacklistContainer.appendChild(empty);
     return;
   }
 
-  filtered.forEach(site => {
-    const item = document.createElement('div');
-    item.className = 'blacklist-item';
+  for (const site of filtered) {
+    const item = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'site-name';
+    appendHighlighted(name, site, term);
+    name.title = site;
 
-    const span = document.createElement('span');
-    appendHighlighted(span, site, term);
-    span.title = site;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-button btn-remove';
+    remove.setAttribute('aria-label', t('removeSiteNamed', [site]));
+    remove.title = t('removeFromList');
+    remove.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    remove.addEventListener('click', () => removeSiteFromBlacklist(site));
 
-    const delBtn = document.createElement('button');
-    delBtn.className = 'btn-remove-site';
-    delBtn.innerHTML = '✖';
-    delBtn.title = 'Remover da lista';
-    delBtn.addEventListener('click', () => {
-      removeSiteFromBlacklist(site);
-    });
-
-    item.appendChild(span);
-    item.appendChild(delBtn);
+    item.append(name, remove);
     blacklistContainer.appendChild(item);
-  });
+  }
 }
 
-function updateUI(settings) {
-  toggleEnabled.checked = settings.enabled;
-  if (toggleBlur) toggleBlur.checked = settings.blurEnabled !== undefined ? settings.blurEnabled : true;
-  sliderContrast.value = settings.contrast;
-  sliderBrightness.value = settings.brightness;
-  sliderSepia.value = settings.sepia;
+function renderStatus(settings) {
+  siteStatus.className = 'status';
+  btnForce.hidden = true;
+  let text = '';
+  if (!pageSupported) {
+    text = t('statusUnsupported');
+  } else if (settings.blacklisted) {
+    text = t('statusBlocked');
+  } else if (!settings.enabled) {
+    text = t('statusOff');
+  } else if (pageStatus) {
+    const state = pageStatus.state;
+    if (state === 'on') {
+      text = settings.force ? t('statusForced') : t('statusOn');
+      siteStatus.classList.add('is-on');
+      if (settings.force) {
+        btnForce.hidden = false;
+        btnForce.textContent = t('useSiteTheme');
+        btnForce.dataset.force = 'false';
+      }
+    } else if (state === 'native') {
+      text = t('statusNative');
+      btnForce.hidden = false;
+      btnForce.textContent = t('forceDarkMode');
+      btnForce.dataset.force = 'true';
+    } else if (state === 'waiting') {
+      text = stored.when === 'schedule'
+        ? t('statusWaitingSchedule', [stored.scheduleStart, stored.scheduleEnd])
+        : t('statusWaitingSystem');
+    } else if (state === 'forced-colors') {
+      text = t('statusForcedColors');
+    }
+  } else if (pageStatus === null && currentTabId !== null) {
+    text = t('statusReload');
+    siteStatus.classList.add('is-warn');
+  }
+  siteStatusText.textContent = text;
+}
 
-  valContrast.textContent = `${settings.contrast}%`;
-  valBrightness.textContent = `${settings.brightness}%`;
-  valSepia.textContent = `${settings.sepia}%`;
+function updateUI() {
+  const settings = effective();
+  const disabled = !pageSupported;
+
+  toggleEnabled.checked = pageSupported && settings.enabled;
+  toggleBlur.checked = settings.blurEnabled;
+  toggleDim.checked = settings.dimImages;
+  for (const key of Object.keys(sliders)) {
+    sliders[key].value = settings[key];
+    values[key].textContent = `${settings[key]}%`;
+  }
+  for (const control of [toggleEnabled, toggleBlur, toggleDim, ...Object.values(sliders), btnReset, btnToggleSite, btnReader]) {
+    control.disabled = disabled;
+  }
+
   const changed = [
-    Number(settings.contrast) !== 100 && `Contraste ${settings.contrast}%`,
-    Number(settings.brightness) !== 100 && `Brilho ${settings.brightness}%`,
-    Number(settings.sepia) !== 0 && `Sépia ${settings.sepia}%`
+    settings.contrast !== 100 && `${t('contrast')} ${settings.contrast}%`,
+    settings.brightness !== 100 && `${t('brightness')} ${settings.brightness}%`,
+    settings.sepia !== 0 && `${t('sepiaShort')} ${settings.sepia}%`
   ].filter(Boolean);
-  const summary = changed.length ? changed.join(' · ') : 'Padrão';
-  manualControlsSummary.textContent = hasSiteOverride(currentHostname) ? `${summary} (neste site)` : summary;
+  const summary = changed.length ? changed.join(' · ') : t('defaultValue');
+  manualControlsSummary.textContent = settings.customized ? `${summary} ${t('onThisSiteSuffix')}` : summary;
   manualControlsSummary.title = manualControlsSummary.textContent;
 
+  selectScope.value = stored.enabled ? 'all' : 'chosen';
+
   if (!pageSupported) {
-    renderBlacklist();
-    return;
-  }
-
-  if (currentHostname) {
+    siteHostnameEl.textContent = t('unsupportedPage');
+    siteHostnameEl.title = t('statusUnsupported');
+    btnToggleSiteText.textContent = t('cannotApplyHere');
+    $('icon-block').hidden = false;
+    $('icon-check').hidden = true;
+    btnToggleSite.classList.remove('is-blocked');
+  } else {
     siteHostnameEl.textContent = currentHostname;
-    const isBlacklisted = isDomainBlacklisted(currentHostname);
-
-    const btnText = document.getElementById('btn-toggle-site-text');
-    const btnIcon = document.getElementById('btn-toggle-site-icon');
-
-    if (isBlacklisted) {
-      if (btnText) btnText.textContent = 'Remover da lista de ignorados (Reativar)';
-      if (btnIcon) btnIcon.textContent = '✅';
-      btnToggleSite.style.backgroundColor = '#166534';
-      btnToggleSite.style.borderColor = '#22c55e';
-      btnToggleSite.style.color = '#f0fdf4';
-    } else {
-      if (btnText) btnText.textContent = 'Não aplicar neste site (Ignorar)';
-      if (btnIcon) btnIcon.textContent = '🚫';
-      btnToggleSite.style.backgroundColor = '#7f1d1d';
-      btnToggleSite.style.borderColor = '#ef4444';
-      btnToggleSite.style.color = '#fef2f2';
-    }
+    siteHostnameEl.title = currentHostname;
+    btnToggleSite.classList.toggle('is-blocked', settings.blacklisted);
+    btnToggleSiteText.textContent = settings.blacklisted ? t('reactivateSite') : t('ignoreSite');
+    $('icon-block').hidden = settings.blacklisted;
+    $('icon-check').hidden = !settings.blacklisted;
   }
 
+  renderStatus(settings);
   renderBlacklist();
 }
+
+// ---------------------------------------------------------------------------
+// Saving and live updates
+// ---------------------------------------------------------------------------
 
 let debounceTimeout = null;
 
@@ -219,7 +195,7 @@ function persistNow() {
   clearTimeout(debounceTimeout);
   debounceTimeout = null;
   try {
-    chrome.storage.local.set({ sdm_settings: globalSettings }, () => {
+    chrome.storage.local.set({ [S.STORAGE_KEY]: stored }, () => {
       if (chrome.runtime.lastError) console.warn('[SDM] save failed', chrome.runtime.lastError.message);
     });
   } catch (e) {
@@ -232,87 +208,136 @@ function flushPendingSave() {
   if (debounceTimeout) persistNow();
 }
 
-// immediate: discrete changes (switches, slider release, list edits) are saved at once;
-// only continuous slider dragging is debounced
-function saveAndBroadcast(settings, { immediate = true } = {}) {
-  if (currentHostname && pageSupported && !isDomainBlacklisted(currentHostname)) {
-    setSiteOverride(currentHostname, settings);
-  }
+let statusTimer = null;
 
-  // Real-time broadcast to active tab
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (tabs && tabs[0] && tabs[0].id) {
-      chrome.tabs.sendMessage(tabs[0].id, {
-        type: 'SDM_UPDATE_SETTINGS',
-        settings
-      }).catch(() => {});
+// immediate: discrete changes are saved at once; only continuous slider dragging is debounced
+function saveAndBroadcast({ immediate = true } = {}) {
+  const settings = effective();
+  if (currentTabId !== null && pageSupported) {
+    chrome.tabs.sendMessage(currentTabId, { type: 'SDM_UPDATE_SETTINGS', settings }).catch(() => {});
+    // A site turned on in a tab that had no content script yet gets it injected now
+    if (settings.enabled && immediate) {
+      chrome.runtime.sendMessage({ type: 'SDM_ENSURE_INJECTED', tabId: currentTabId }).catch(() => {});
     }
-  });
+  }
 
   if (immediate) {
     persistNow();
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(refreshPageStatus, 400);
   } else {
     clearTimeout(debounceTimeout);
     debounceTimeout = setTimeout(persistNow, 300);
   }
 }
 
+function setSiteOverride(values) {
+  if (!currentHostname || !pageSupported) return;
+  const current = stored.siteOverrides[currentHostname] || {};
+  const diff = S.diffOverride(stored, { ...current, ...values });
+  if (Object.keys(diff).length) stored.siteOverrides[currentHostname] = diff;
+  else delete stored.siteOverrides[currentHostname];
+}
+
 function handleInputChange(event) {
   if (!pageSupported) return;
-  if (isDomainBlacklisted(currentHostname)) {
-    // If user explicitly flips the switch while blacklisted, remove from blacklist
+  if (effective().blacklisted) {
+    // Flipping the switch on an ignored site reactivates it
     reactivateCurrentSite();
     return;
   }
-
-  const effective = {
+  setSiteOverride({
     enabled: toggleEnabled.checked,
-    blurEnabled: toggleBlur ? toggleBlur.checked : true,
-    contrast: parseInt(sliderContrast.value, 10),
-    brightness: parseInt(sliderBrightness.value, 10),
-    sepia: parseInt(sliderSepia.value, 10)
-  };
-  updateUI(effective);
-  saveAndBroadcast(effective, { immediate: !event || event.type !== 'input' });
-}
-
-// Returns false when the text is not a valid domain
-function addSiteToBlacklist(rawDomain) {
-  const cleanDomain = normalizeDomain(rawDomain);
-  if (!cleanDomain) return false;
-  if (!globalSettings.blacklist) globalSettings.blacklist = [];
-
-  if (!globalSettings.blacklist.includes(cleanDomain)) {
-    globalSettings.blacklist.push(cleanDomain);
-  }
-
-  refreshAfterListChange();
-  return true;
+    blurEnabled: toggleBlur.checked,
+    dimImages: toggleDim.checked,
+    contrast: parseInt(sliders.contrast.value, 10),
+    brightness: parseInt(sliders.brightness.value, 10),
+    sepia: parseInt(sliders.sepia.value, 10)
+  });
+  updateUI();
+  saveAndBroadcast({ immediate: !event || event.type !== 'input' });
 }
 
 function refreshAfterListChange() {
-  const effective = getEffectiveSettingsForHost(currentHostname);
-  updateUI(effective);
-  saveAndBroadcast(effective);
+  updateUI();
+  saveAndBroadcast();
+}
+
+function showAddSiteMessage(text, isInfo) {
+  addSiteMessage.textContent = text;
+  addSiteMessage.classList.toggle('is-info', !!isInfo);
+  inputBlockedSite.setAttribute('aria-invalid', text && !isInfo ? 'true' : 'false');
+}
+
+// Returns 'added', 'exists' or 'invalid'
+function addSiteToBlacklist(rawDomain) {
+  const domain = S.normalizeDomain(rawDomain);
+  if (!domain) return 'invalid';
+  if (stored.blacklist.includes(domain)) return 'exists';
+  stored.blacklist.push(domain);
+  refreshAfterListChange();
+  return 'added';
 }
 
 function removeSiteFromBlacklist(domain) {
-  if (!globalSettings.blacklist) return;
-  globalSettings.blacklist = globalSettings.blacklist.filter(item => item !== domain);
+  stored.blacklist = stored.blacklist.filter(item => item !== domain);
   refreshAfterListChange();
 }
 
 // Removes every entry that covers the current host: "www.site.com" is stored as "site.com",
 // and a parent domain entry also disables its subdomains
 function reactivateCurrentSite() {
-  if (!globalSettings.blacklist) return;
-  globalSettings.blacklist = globalSettings.blacklist.filter(item => !entryMatchesHost(currentHostname, item));
+  stored.blacklist = stored.blacklist.filter(item => !S.entryMatchesHost(currentHostname, item));
   refreshAfterListChange();
 }
 
+function submitBlockedSite() {
+  const raw = inputBlockedSite.value;
+  if (!raw.trim()) return;
+  const result = addSiteToBlacklist(raw);
+  if (result === 'invalid') {
+    showAddSiteMessage(t('invalidDomain'));
+    inputBlockedSite.focus();
+  } else if (result === 'exists') {
+    showAddSiteMessage(t('domainExists', [S.normalizeDomain(raw)]), true);
+  } else {
+    showAddSiteMessage('');
+    inputBlockedSite.value = '';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Page status (what the content script is actually doing)
+// ---------------------------------------------------------------------------
+
+function askStatus() {
+  return chrome.tabs.sendMessage(currentTabId, { type: 'SDM_GET_STATUS' }, { frameId: 0 })
+    .then(response => response || null)
+    .catch(() => null);
+}
+
+// Tabs opened before the extension was installed or the site was enabled have no content
+// script: inject it once and ask again
+async function refreshPageStatus() {
+  if (currentTabId === null || !pageSupported) return;
+  let status = await askStatus();
+  if (!status && effective().enabled) {
+    await chrome.runtime.sendMessage({ type: 'SDM_ENSURE_INJECTED', tabId: currentTabId }).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 150));
+    status = await askStatus();
+  }
+  pageStatus = status;
+  updateUI();
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
 toggleEnabled.addEventListener('change', handleInputChange);
-if (toggleBlur) toggleBlur.addEventListener('change', handleInputChange);
-for (const slider of [sliderContrast, sliderBrightness, sliderSepia]) {
+toggleBlur.addEventListener('change', handleInputChange);
+toggleDim.addEventListener('change', handleInputChange);
+for (const slider of Object.values(sliders)) {
   slider.addEventListener('input', handleInputChange);
   slider.addEventListener('change', flushPendingSave);
 }
@@ -325,28 +350,28 @@ document.addEventListener('visibilitychange', () => {
 
 btnToggleSite.addEventListener('click', () => {
   if (!pageSupported) return;
-  if (isDomainBlacklisted(currentHostname)) {
-    reactivateCurrentSite();
-  } else {
-    addSiteToBlacklist(currentHostname);
+  if (effective().blacklisted) reactivateCurrentSite();
+  else addSiteToBlacklist(currentHostname);
+});
+
+btnForce.addEventListener('click', () => {
+  setSiteOverride({ force: btnForce.dataset.force === 'true' });
+  updateUI();
+  saveAndBroadcast();
+});
+
+btnReader.addEventListener('click', async () => {
+  if (currentTabId === null || !pageSupported) return;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: currentTabId }, files: ['reader.js'] });
+    window.close();
+  } catch (e) {
+    console.warn('[SDM] reader mode failed', e);
   }
 });
 
-function submitBlockedSite() {
-  if (!inputBlockedSite.value.trim()) return;
-  if (addSiteToBlacklist(inputBlockedSite.value)) {
-    inputBlockedSite.setCustomValidity('');
-    inputBlockedSite.value = '';
-  } else {
-    inputBlockedSite.setCustomValidity('Digite um domínio válido, ex: exemplo.com');
-    inputBlockedSite.reportValidity();
-  }
-}
-
 btnAddBlockedSite.addEventListener('click', submitBlockedSite);
-
-inputBlockedSite.addEventListener('input', () => inputBlockedSite.setCustomValidity(''));
-
+inputBlockedSite.addEventListener('input', () => showAddSiteMessage(''));
 inputBlockedSite.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') submitBlockedSite();
 });
@@ -365,7 +390,6 @@ document.querySelectorAll('details[data-store-key]').forEach(section => {
 });
 
 inputSearchBlocked.addEventListener('input', renderBlacklist);
-
 inputSearchBlocked.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && inputSearchBlocked.value) {
     e.preventDefault();
@@ -381,56 +405,48 @@ btnClearSearch.addEventListener('click', () => {
 });
 
 btnReset.addEventListener('click', () => {
-  if (currentHostname && globalSettings.siteOverrides && globalSettings.siteOverrides[currentHostname]) {
-    delete globalSettings.siteOverrides[currentHostname];
-  }
-  const defaultEffective = {
-    enabled: globalSettings.enabled,
-    contrast: globalSettings.contrast,
-    brightness: globalSettings.brightness,
-    sepia: globalSettings.sepia,
-    blurEnabled: globalSettings.blurEnabled !== undefined ? globalSettings.blurEnabled : true
-  };
-  updateUI(defaultEffective);
-  saveAndBroadcast(defaultEffective);
+  // Keeps the site's on/off and "force" choices; only the visual adjustments go back to global
+  const current = stored.siteOverrides[currentHostname] || {};
+  const kept = {};
+  for (const key of ['enabled', 'force']) if (current[key] !== undefined) kept[key] = current[key];
+  if (Object.keys(kept).length) stored.siteOverrides[currentHostname] = kept;
+  else delete stored.siteOverrides[currentHostname];
+  updateUI();
+  saveAndBroadcast();
 });
 
-// chrome://, file://, the extension stores and similar pages never run the content script
-function showUnsupportedPage() {
-  for (const control of [toggleEnabled, toggleBlur, sliderContrast, sliderBrightness, sliderSepia, btnReset, btnToggleSite]) {
-    if (control) control.disabled = true;
-  }
-  siteHostnameEl.textContent = 'Página não suportada';
-  siteHostnameEl.title = 'O modo escuro não pode ser aplicado nesta página';
-  const btnText = document.getElementById('btn-toggle-site-text');
-  const btnIcon = document.getElementById('btn-toggle-site-icon');
-  if (btnText) btnText.textContent = 'O modo escuro não pode ser aplicado aqui';
-  if (btnIcon) btnIcon.textContent = 'ℹ️';
-  btnToggleSite.style.cursor = 'not-allowed';
-  btnToggleSite.style.opacity = '0.6';
-}
+selectScope.addEventListener('change', () => {
+  stored.enabled = selectScope.value === 'all';
+  updateUI();
+  saveAndBroadcast();
+});
+
+$('btn-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+// Settings changed elsewhere (options page, shortcut, another device)
+chrome.storage.onChanged.addListener((changes, namespace) => {
+  if (namespace !== 'local' || !changes[S.STORAGE_KEY] || debounceTimeout) return;
+  stored = S.withDefaults(changes[S.STORAGE_KEY].newValue);
+  updateUI();
+});
 
 // Detect current tab domain & load settings
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-  if (tabs && tabs[0] && tabs[0].url) {
+  const tab = tabs && tabs[0];
+  if (tab && tab.url) {
     try {
-      const url = new URL(tabs[0].url);
-      pageSupported = isSupportedUrl(url);
+      const url = new URL(tab.url);
+      pageSupported = S.isSupportedUrl(url);
       currentHostname = pageSupported ? url.hostname : '';
+      currentTabId = typeof tab.id === 'number' ? tab.id : null;
     } catch (e) {
       currentHostname = '';
     }
   }
-  if (!pageSupported) showUnsupportedPage();
 
-  chrome.storage.local.get(['sdm_settings'], (result) => {
-    if (result && result.sdm_settings) {
-      globalSettings = { ...DEFAULT_GLOBAL_SETTINGS, ...result.sdm_settings };
-      if (!globalSettings.blacklist) {
-        globalSettings.blacklist = [...DEFAULT_GLOBAL_SETTINGS.blacklist];
-      }
-    }
-    const effective = getEffectiveSettingsForHost(currentHostname);
-    updateUI(effective);
+  chrome.storage.local.get([S.STORAGE_KEY], (result) => {
+    stored = S.withDefaults(result && result[S.STORAGE_KEY]);
+    updateUI();
+    refreshPageStatus();
   });
 });

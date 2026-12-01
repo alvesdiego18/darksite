@@ -15,9 +15,9 @@
   <p align="center">
     <a href="https://developer.chrome.com/docs/extensions/mv3/intro/"><img src="https://img.shields.io/badge/Manifest-V3-6366f1?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Manifest V3" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/Versão-1.2.1-8b5cf6?style=for-the-badge" alt="Version 1.2.1" />
+    <img src="https://img.shields.io/badge/Versão-1.3.0-8b5cf6?style=for-the-badge" alt="Version 1.3.0" />
     <img src="https://img.shields.io/badge/Dependências-Zero-06b6d4?style=for-the-badge" alt="Zero Dependencies" />
-    <img src="https://img.shields.io/badge/Tamanho-<35KB-f59e0b?style=for-the-badge" alt="Lightweight" />
+    <img src="https://img.shields.io/badge/Tamanho-<80KB-f59e0b?style=for-the-badge" alt="Lightweight" />
   </p>
 
   <p align="center">
@@ -41,7 +41,7 @@ A maioria das extensões de modo escuro tradicionais utiliza filtros globais agr
 O **Smart Dark Mode & Reader** resolve isso na raiz:
 1. **Pintura imediata em `document_start`:** Folha de estilo base injetada antes da primeira pintura do navegador.
 2. **Heurística de luminância WCAG:** Textos e fundos são calculados matematicamente para manter proporção de contraste mínima de 4.5:1.
-3. **Mídias blindadas:** Elementos como `<img>`, `<video>`, `<picture>`, `<canvas>`, `<svg>` e `<iframe>` mantêm suas cores autênticas e originais.
+3. **Mídias blindadas:** Fotos, vídeos, `<canvas>`, ilustrações SVG e `<iframe>` mantêm suas cores originais; só ícones escuros monocromáticos são clareados para continuarem visíveis.
 4. **Isolamento e privacidade totais:** Zero dependências externas, zero telemetria e operação 100% local através da API `chrome.storage.local`.
 
 ---
@@ -57,7 +57,16 @@ O **Smart Dark Mode & Reader** resolve isso na raiz:
 | 🎛️ **Controles Manuais em Tempo Real** | Ajuste fino de contraste (70%–130%), brilho (60%–110%) e filtro sépia (0%–40%) para ambientes com baixa iluminação. |
 | 🚫 **Lista de Exclusão (Blacklist)** | Botão de 1 clique no popup para desativar a extensão em domínios específicos (ex: YouTube, GitHub Dark), com busca instantânea. |
 | 🔄 **Suporte a SPAs e Mutações** | `MutationObserver` otimizado para acompanhar páginas que atualizam conteúdo dinamicamente sem recarregar. |
-| 🪶 **Ultraleve e Econômico** | Menos de 35 KB de código minificado, sem frameworks externos, garantindo zero impacto no consumo de bateria. |
+| 🖱️ **Estados interativos** | Fundos de `:hover`, `:focus` e `:active` são escurecidos antes da próxima pintura, sem lampejos brancos. |
+| 🔣 **Ícones visíveis** | Ícones SVG e `<img>` pequenos pretos sobre fundo transparente são clareados; ilustrações coloridas ficam intactas. |
+| 🌗 **Detecção de sites já escuros** | Sites com tema escuro próprio são deixados como estão (inclusive em SPAs), com opção de **forçar** o modo escuro. |
+| 📖 **Modo leitura** | Extrai o texto principal da página e o exibe com tipografia confortável, temas claro, sépia e escuro e tamanho de fonte ajustável. |
+| ⏰ **Agendamento e tema do sistema** | Aplica sempre, só quando o sistema está escuro ou num horário (ex.: 19h–7h). |
+| ⌨️ **Atalho, menu de contexto e selo** | `Alt+Shift+D` liga/desliga no site atual; menu de contexto; selo `ON`/`AUTO` no ícone. |
+| ☁️ **Sincronização e backup** | Preferências e sites ignorados sincronizam entre dispositivos; exportação/importação em JSON na página de opções. |
+| 🖨️ **Impressão limpa** | Ao imprimir ou salvar em PDF a página volta às cores originais. |
+| ♿ **Acessível** | Respeita `prefers-reduced-motion` e o modo de alto contraste do Windows; popup com rótulos para leitores de tela; interface em português e inglês. |
+| 🪶 **Leve e econômico** | Sem frameworks externos; os scripts só rodam nos sites onde o tema se aplica. |
 
 ---
 
@@ -90,26 +99,29 @@ Como a extensão segue o padrão moderno **Manifest V3** e código limpo Vanilla
 
 ## 💻 Como Usar
 
-### 1. Ativação Global
-Abra o popup da extensão e use o botão liga/desliga principal no topo para ativar ou desativar o tema escuro em todas as abas.
+### 1. No popup (site atual)
+- **Botão liga/desliga:** ativa ou desativa o modo escuro **neste site**. A linha de status mostra o que está acontecendo de fato (aplicado, site já escuro, aguardando horário…).
+- **Forçar modo escuro:** aparece quando o site já tem tema escuro próprio e a extensão se retirou.
+- **Não aplicar neste site:** coloca o domínio na lista de ignorados (o mesmo botão reativa).
+- **Modo leitura:** abre o texto principal da página em uma visualização limpa (`Esc` fecha).
+- **Ajustes manuais:** contraste, brilho, sépia, escurecer imagens e desfoque no carregamento. Valem só para o site aberto; **Restaurar padrão** volta aos valores gerais.
+- **Aplicar em:** “Todos os sites” ou “Só nos sites que eu ativar”.
 
-### 2. Controle por Domínio (Whitelist / Blacklist)
-- Se você estiver em um site que já possui um modo escuro excelente (como YouTube ou Spotify), clique no botão **"🚫 Não aplicar neste site"**.
-- Para gerenciar sites adicionados à lista, expanda a seção **"🚫 Sites ignorados"** no popup. Você pode adicionar domínios manualmente ou pesquisar entre os já cadastrados.
+### 2. Na página de opções (“Mais opções”)
+- **Quando aplicar:** sempre, seguindo o tema do sistema ou em um horário.
+- **Padrões gerais**, sincronização entre dispositivos e o atalho de teclado configurado.
+- **Sites com ajustes próprios** e **sites ignorados**, com remoção individual.
+- **Backup:** exportar, importar ou restaurar todas as configurações.
 
-### 3. Ajustes Manuais de Leitura
-Expanda a aba **"Ajustes manuais"** no popup para calibrar:
-- **Contraste:** Aumente para realçar textos ou diminua para uma visualização mais suave.
-- **Brilho:** Reduza para proteger a visão em quartos escuros.
-- **Tom Séphia:** Aplique um filtro quente para reduzir a luz azul no período noturno.
-- **Desfoque no carregamento:** Suaviza a transição visual enquanto o motor processa o conteúdo dinâmico.
-- **Restaurar Padrão:** Volta todas as configurações para os valores ideais de fábrica com 1 clique.
+### 3. Atalhos
+- `Alt+Shift+D` liga/desliga no site atual (altere em `chrome://extensions/shortcuts`).
+- Clique com o botão direito na página ou no ícone para “Ligar/desligar neste site” ou “Não aplicar neste site”.
 
 ---
 
 ## 📦 Build & Empacotamento Automatizado
 
-O projeto inclui um script de automação [`build.sh`](file:///Volumes/Projetos/Diego/darksite/build.sh) que valida os arquivos da extensão, cria a distribuição pronta para produção e compacta o arquivo `.zip` para envio à Chrome Web Store ou distribuição externa.
+O projeto inclui um script de automação [`build.sh`](build.sh) que valida os arquivos da extensão, cria a distribuição pronta para produção e compacta o arquivo `.zip` para envio à Chrome Web Store ou distribuição externa.
 
 ### O que o script de build faz:
 1. **Validação Estrita:** Valida a sintaxe JSON do `manifest.json` e confere a integridade de todos os arquivos e ícones obrigatórios.
@@ -140,17 +152,14 @@ chmod +x build.sh
 dist/
 ├── unpacked/                     # Extensão descompactada pronta para o Chrome
 │   ├── manifest.json
-│   ├── background.js
-│   ├── content.js
-│   ├── main-world.js
-│   ├── dark-theme.css
-│   ├── popup.html
-│   ├── popup.js
-│   ├── LICENSE
-│   └── icons/
-├── smart-dark-mode-v1.2.1.zip     # Pacote pronto para Chrome Web Store / Release
+│   ├── background.js, content.js, main-world.js, reader.js
+│   ├── popup.html, popup.js, options.html, options.js
+│   ├── dark-theme.css, ui.css
+│   ├── lib/  _locales/  icons/
+│   └── LICENSE
+├── smart-dark-mode-v1.3.0.zip     # Pacote pronto para Chrome Web Store / Release
 ├── smart-dark-mode.zip            # Cópia para referências diretas
-├── smart-dark-mode-v1.2.1.zip.sha256
+├── smart-dark-mode-v1.3.0.zip.sha256
 └── checksums.txt                  # Verificação de integridade SHA-256
 ```
 
@@ -160,33 +169,44 @@ dist/
 
 ```
 darksite/
-├── .github/
-│   └── workflows/
-│       └── build.yml       # Pipeline CI/CD do GitHub Actions (Build, Artefatos e Release)
-├── .gitignore              # Regras de exclusão Git (macOS, IDEs, caches)
-├── LICENSE                 # Licença de código aberto MIT
-├── README.md               # Documentação principal do repositório
-├── CONTRIBUTING.md         # Guia e normas para contribuições da comunidade
-├── build.sh                # Script de validação, empacotamento e geração de ZIP
-├── manifest.json           # Manifesto oficial da extensão Manifest V3
-├── background.js           # Service worker de ciclo de vida e injeção rápida
-├── content.js              # Motor adaptativo de luminância relativa WCAG
-├── main-world.js           # Interceptador de Shadow DOM no contexto principal
-├── dark-theme.css          # Folha de estilo base para pintura imediata
-├── popup.html              # Interface do painel de controle da extensão
-├── popup.js                # Lógica e persistência de dados do popup
-├── icons/                  # Ícones da extensão nos tamanhos oficiais
-│   ├── icon.svg            # Vetor base em alta resolução
-│   ├── icon16.png          # Ícone 16x16 (favicon e abas)
-│   ├── icon32.png          # Ícone 32x32 (telas retina)
-│   ├── icon48.png          # Ícone 48x48 (gerenciador de extensões)
-│   └── icon128.png         # Ícone 128x128 (Chrome Web Store)
-└── docs/                   # Site moderno e minimalista de apresentação
-    ├── index.html          # Landing page com comparador antes/depois
-    ├── styles.css          # Design system minimalista em CSS puro
-    ├── app.js              # Lógica interativa de testes e simulador
-    └── assets/             # Imagens e ícones utilizados pelo site
+├── .github/workflows/
+│   ├── ci.yml              # Checagens, testes e build em push/PR
+│   └── build.yml           # Release ao criar uma tag v* (valida a versão)
+├── manifest.json           # Manifesto Manifest V3
+├── background.js           # Service worker: registro dos scripts, agenda, selo, menu, atalho, sync
+├── content.js              # Motor adaptativo de cores (WCAG)
+├── main-world.js           # Avisos do mundo da página: Shadow DOM, CSSOM e navegação de SPA
+├── reader.js               # Modo leitura (injetado sob demanda)
+├── dark-theme.css          # Folha base pintada antes da página
+├── popup.html / popup.js   # Painel do site atual
+├── options.html / options.js # Página de opções
+├── ui.css                  # Estilos do popup e das opções
+├── lib/
+│   ├── settings.js         # Modelo de configurações, migração, agenda, importação
+│   ├── color.js            # Matemática de cor
+│   ├── site-fixes.js       # Correções por site
+│   └── i18n.js             # Tradução da interface
+├── _locales/{en,pt_BR}/    # Textos traduzidos
+├── tests/                  # Testes (node --test) e fixtures do motor no navegador
+├── scripts/
+│   ├── check.js            # Checagens estáticas (sintaxe, manifesto, traduções, versão)
+│   └── release.sh          # Atualiza a versão, testa, faz commit e cria a tag
+├── build.sh                # Validação, empacotamento e ZIP
+├── PRIVACY.md              # Política de privacidade
+├── icons/                  # Ícones da extensão
+└── docs/                   # Landing page
 ```
+
+---
+
+## 🧪 Testes
+
+```bash
+npm test               # testes unitários e do popup/service worker (node --test, sem dependências)
+npm run check          # sintaxe, manifesto, traduções e arquivos referenciados
+```
+
+O motor de cores é testado num navegador real com a página `tests/engine/index.html`: sirva a pasta do projeto (por exemplo `python3 -m http.server`) e abra `http://localhost:8000/tests/engine/index.html`. O resultado aparece no topo da página.
 
 ---
 
@@ -194,7 +214,8 @@ darksite/
 
 - **JavaScript (ES2022+ Vanilla):** Zero dependências externas, alto desempenho e compatibilidade nativa com o motor V8 do Google Chrome.
 - **CSS3 Moderno:** Variáveis CSS (`custom properties`), transições fluidas e cálculo de cores adaptativo.
-- **Chrome Extension API (Manifest V3):** `storage`, `activeTab`, `scripting`, `declarativeContentScripts`.
+- **Chrome Extension API (Manifest V3):** `storage`, `scripting`, `alarms`, `contextMenus`, `commands`, `i18n`.
+- **Privacidade:** nenhum dado sai do navegador — veja [PRIVACY.md](PRIVACY.md).
 
 ---
 
@@ -202,7 +223,7 @@ darksite/
 
 Contribuições são muito bem-vindas! Se você deseja propor uma melhoria, corrigir um bug em um site específico ou otimizar regras de contraste:
 
-1. Leia nosso guia em [CONTRIBUTING.md](file:///Volumes/Projetos/Diego/darksite/CONTRIBUTING.md).
+1. Leia nosso guia em [CONTRIBUTING.md](CONTRIBUTING.md).
 2. Faça um fork do projeto.
 3. Crie sua branch (`git checkout -b feature/minha-melhoria`).
 4. Envie seus commits (`git commit -m 'feat: adiciona suporte especial ao site X'`).
@@ -213,7 +234,7 @@ Contribuições são muito bem-vindas! Se você deseja propor uma melhoria, corr
 
 ## 📄 Licença
 
-Este projeto está sob a licença **MIT**. Consulte o arquivo [LICENSE](file:///Volumes/Projetos/Diego/darksite/LICENSE) para obter mais informações.
+Este projeto está sob a licença **MIT**. Consulte o arquivo [LICENSE](LICENSE) para obter mais informações.
 
 ---
 
