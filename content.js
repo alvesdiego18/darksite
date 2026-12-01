@@ -622,6 +622,19 @@
   let scanStarted = false;
   let cssRequested = false;
 
+  // True when the first opaque background found at the viewport center (walking up) is light
+  function centerIsLight() {
+    try {
+      let el = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5);
+      for (; el && el !== document.body && el !== root; el = parentOf(el)) {
+        const c = parseColor(getComputedStyle(el).backgroundColor);
+        if (c && c.a >= 0.5) return luminance(c) > LIGHT_BG_Y;
+      }
+    } catch (e) {}
+    // Nothing opaque found: the app may not have rendered yet, so do not assume it is dark
+    return true;
+  }
+
   // Sites that are already dark are left untouched
   function detectNativeDark() {
     if (nativeDark) return true;
@@ -633,7 +646,17 @@
     if (!hadOff) root.removeAttribute('data-sdm-off');
 
     const bg = bodyBg && bodyBg.a >= 0.5 ? bodyBg : (htmlBg && htmlBg.a >= 0.5 ? htmlBg : null);
-    if (!bg || luminance(bg) >= 0.1) return false;
+    if (!bg || luminance(bg) >= 0.1) {
+      if (!hadOff) root.removeAttribute('data-sdm-off');
+      return false;
+    }
+
+    // A dark chrome does not make the page dark: Gmail's dark theme keeps the sidebar dark
+    // while the message pane stays white. Check what is painted at the center of the viewport.
+    root.setAttribute('data-sdm-off', '');
+    const centerLight = centerIsLight();
+    if (!hadOff) root.removeAttribute('data-sdm-off');
+    if (centerLight) return false;
 
     nativeDark = true;
     root.setAttribute('data-sdm-native', '');
